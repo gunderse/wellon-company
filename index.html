@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no">
+<title>The Company of the Oak</title>
+<meta name="claude:search" content="An early build of The Company of the Oak, a match-3 battle game set in Wellon, like Puzzle Quest or Gems of War. Four heroes, Erwin, Gideon, Pike and The Fox, fight Processed farmhands, Augers and a stone golem on an 8x8 board of painted gems, filling mana for two abilities each while grey Wither tiles spread. Painted portraits on carved wooden panels, a brass-rimmed oak board.">
+<meta name="theme-color" content="#2a1b12">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Company">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preload" href="fonts/im-fell-english-sc-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/lilita-one-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/nunito-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/nunito-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css?v=0.7.0">
+</head>
+<body data-screen="boot">
+<div id="bg"></div>
+<div id="boot"><div class="bootttl">The Company of the Oak</div><div class="bootbar"><i></i></div></div>
+
+<div id="stage">
+  <section id="foes" aria-label="The foes"></section>
+
+  <div id="boardwrap">
+    <div id="turnlbl"></div>
+    <div id="choke" hidden>Half mana</div>
+    <canvas id="board"></canvas>
+    <div id="banner"></div>
+    <div id="pick" hidden><span id="picktext"></span><button id="pickcancel" class="ghost">Cancel</button></div>
+  </div>
+
+  <section id="heroes" aria-label="The company"></section>
+</div>
+
+<div id="abil" hidden></div>
+
+<div id="ctl">
+  <div class="purse"><span class="coin"></span><b id="crowns">0</b></div>
+  <span class="grow"></span>
+  <button id="pausebtn" aria-label="Pause and settings"><img src="art/ui-md-pause.webp" alt=""></button>
+  <span class="spdgrp"><button id="slower" aria-label="Slower">&minus;</button><span id="spd">1&times;</span><button id="faster" aria-label="Faster">+</button></span>
+</div>
+
+<div id="overlay" hidden></div>
+<script type="module" src="src/main.js?v=0.7.0"></script>
+</body>
+</html>

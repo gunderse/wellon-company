@@ -1,0 +1,1401 @@
+// The Company of the Oak, milestone 1: the board on screen. Drawing, input, animation and screens.
+import * as Bd from './board.js';
+import * as Bt from './battle.js';
+import { sfx, unlock, music, pauseMusic, setFx, setMusicOn, setVoiceOn, speak, hush } from './sfx.js';
+import * as Save from './save.js';
+import * as C from './campaign.js';
+
+const { SIZE, KIND_NAMES, COLOURS, BLADE, WITHER } = Bd;
+const LIBRARY_URL = 'https://gunderse.github.io/wellon-library/';
+const CALM = 'music/hearth.mp3', BATTLE = 'music/survival.mp3';
+// Eric's own score. Ouldeon's theme under his tale, a hero's theme in that hero's own scenes and when
+// picked at the camp (never over battle music), the horns for a chapter won. Boss and horns are drafts.
+const OULDEON = 'music/ouldeon.mp3', BOSS = 'music/boss.mp3', HORNS = 'music/horns.mp3';
+const THEME = { erwin: 'music/erwin.mp3', gideon: 'music/gideon.mp3', pike: 'music/pike.mp3', fox: 'music/fox.mp3', simonus: 'music/simonus.mp3' };
+const $ = (id) => document.getElementById(id);
+const cap = (t) => t[0].toUpperCase() + t.slice(1);
+const params = new URLSearchParams(location.search);
+
+// ---------- gem art, drawn in code until the painted sheet arrives ----------
+const LOOK = [
+  { mid: '#d8432a', hi: '#ffc070', lo: '#6e1206', glow: '#ff8a3c' }, // Ember: forge coal
+  { mid: '#4c9a38', hi: '#c4ec86', lo: '#173f12', glow: '#9be36a' }, // Oak: leaf in amber
+  { mid: '#2b78c8', hi: '#a6dcff', lo: '#0c2f5e', glow: '#6cc0ff' }, // Tide: sea shell
+  { mid: '#e0ad31', hi: '#fff3a8', lo: '#6e4a0a', glow: '#ffd75a' }, // Lantern: brass star
+  { mid: '#8549bf', hi: '#dcb8ff', lo: '#33125a', glow: '#c08cff' }, // Shade: moth-wing velvet
+  { mid: '#9aa4ae', hi: '#f6f8fa', lo: '#353b42', glow: '#e8eef4' }, // Blade: steel
+  { mid: '#d3a01d', hi: '#fff0ae', lo: '#5c3e04', glow: '#ffe07a' }, // Crown: gold coin
+  { mid: '#77736c', hi: '#b9b4aa', lo: '#34322e', glow: '#a39e94' }, // Wither: cracked ash
+];
+const spriteCache = new Map();
+// Eric's painted gems (wellon-art-kit sheets/coo-01-gems.png). Until a picture has loaded, the gem is drawn in code.
+const GEM_ART = Bd.KINDS.map((k) => { const im = new Image(); im.onload = () => spriteCache.clear(); im.src = `art/gem-${k}.webp`; return im; });
+function gemSprite(t, px) {
+  const key = t + ':' + px;
+  if (spriteCache.has(key)) return spriteCache.get(key);
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = px;
+  const g = cv.getContext('2d'), im = GEM_ART[t];
+  if (im && im.complete && im.naturalWidth) {
+    // Fit the painting inside the square, a little in from the edges, with a soft shadow under it.
+    const k = (px * 0.88) / Math.max(im.naturalWidth, im.naturalHeight), w = im.naturalWidth * k, h = im.naturalHeight * k;
+    g.imageSmoothingQuality = 'high';
+    g.shadowColor = 'rgba(0,0,0,0.45)'; g.shadowBlur = px * 0.05; g.shadowOffsetY = px * 0.035;
+    g.drawImage(im, (px - w) / 2, (px - h) / 2, w, h);
+  } else drawGem(g, t, px);
+  spriteCache.set(key, cv);
+  return cv;
+}
+
+function drawGem(g, t, px) {
+  const L = LOOK[t], s = px / 100;
+  g.save();
+  g.scale(s, s);
+  g.translate(50, 50);
+  const shape = () => {
+    g.beginPath();
+    if (t === 0) { // hexagon, rounded
+      for (let i = 0; i < 6; i++) { const a = Math.PI / 6 + (i * Math.PI) / 3; g.lineTo(Math.cos(a) * 40, Math.sin(a) * 40); }
+      g.closePath();
+    } else if (t === 1) { // leaf
+      g.moveTo(0, -42); g.bezierCurveTo(34, -30, 36, 18, 0, 42); g.bezierCurveTo(-36, 18, -34, -30, 0, -42);
+    } else if (t === 2) { // shell
+      g.moveTo(-38, 8); g.bezierCurveTo(-40, -30, 40, -30, 38, 8); g.quadraticCurveTo(30, 30, 10, 36); g.lineTo(0, 30); g.lineTo(-10, 36); g.quadraticCurveTo(-30, 30, -38, 8);
+    } else if (t === 3) { // six-point star
+      for (let i = 0; i < 12; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 6, r = i % 2 ? 22 : 43; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
+      g.closePath();
+    } else if (t === 4) { // diamond
+      g.moveTo(0, -44); g.lineTo(34, 0); g.lineTo(0, 44); g.lineTo(-34, 0); g.closePath();
+    } else if (t === 7) { // a lump of ash
+      const pts = [[-36, -6], [-30, -28], [-8, -38], [18, -34], [36, -14], [38, 12], [24, 34], [-4, 38], [-28, 30], [-40, 10]];
+      pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath();
+    } else { // round: Blade's shield, Crown's coin
+      g.arc(0, 0, 40, 0, Math.PI * 2);
+    }
+  };
+  // Shadow
+  g.save(); g.translate(2, 5); shape(); g.fillStyle = 'rgba(0,0,0,0.38)'; g.fill(); g.restore();
+  // Body
+  shape();
+  const grad = g.createRadialGradient(-14, -18, 4, 0, 0, 52);
+  grad.addColorStop(0, L.hi); grad.addColorStop(0.45, L.mid); grad.addColorStop(1, L.lo);
+  g.fillStyle = grad; g.fill();
+  g.lineJoin = 'round'; g.lineWidth = 4; g.strokeStyle = L.lo; g.stroke();
+  g.save(); shape(); g.clip();
+  // Detail
+  g.strokeStyle = 'rgba(255,255,255,0.28)'; g.lineWidth = 2.2;
+  if (t === 0) { // coal glow and facets
+    const cg = g.createRadialGradient(0, 4, 2, 0, 4, 26); cg.addColorStop(0, 'rgba(255,236,140,0.95)'); cg.addColorStop(1, 'rgba(255,120,40,0)');
+    g.fillStyle = cg; g.fillRect(-40, -40, 80, 80);
+    g.beginPath(); for (let i = 0; i < 6; i++) { const a = Math.PI / 6 + (i * Math.PI) / 3; g.moveTo(0, 0); g.lineTo(Math.cos(a) * 40, Math.sin(a) * 40); } g.stroke();
+  } else if (t === 1) {
+    g.strokeStyle = 'rgba(30,70,20,0.75)'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, -36); g.lineTo(0, 38);
+    for (const y of [-16, 0, 16]) { g.moveTo(0, y + 6); g.lineTo(18, y - 6); g.moveTo(0, y + 6); g.lineTo(-18, y - 6); }
+    g.stroke();
+    const amber = g.createLinearGradient(0, -40, 0, 40); amber.addColorStop(0, 'rgba(255,220,120,0.25)'); amber.addColorStop(1, 'rgba(255,170,40,0.05)');
+    g.fillStyle = amber; g.fillRect(-40, -44, 80, 88);
+  } else if (t === 2) {
+    g.strokeStyle = 'rgba(8,40,80,0.6)'; g.lineWidth = 2.6; g.beginPath();
+    for (let i = -3; i <= 3; i++) { g.moveTo(0, 32); g.lineTo(i * 12, -22 + Math.abs(i) * 4); }
+    g.stroke();
+  } else if (t === 3) {
+    g.fillStyle = 'rgba(255,255,220,0.6)'; g.beginPath(); g.arc(0, 0, 10, 0, Math.PI * 2); g.fill();
+  } else if (t === 4) {
+    g.beginPath(); g.moveTo(0, -44); g.lineTo(0, 44); g.moveTo(-34, 0); g.lineTo(34, 0); g.stroke();
+    g.fillStyle = 'rgba(255,255,255,0.12)'; g.beginPath(); g.moveTo(0, -44); g.lineTo(-34, 0); g.lineTo(0, 0); g.fill();
+  } else if (t === 5) { // a sword on a steel boss
+    g.fillStyle = 'rgba(40,46,54,0.35)'; g.beginPath(); g.arc(0, 0, 30, 0, Math.PI * 2); g.fill();
+    g.save(); g.rotate(-Math.PI / 4);
+    g.fillStyle = '#f2f5f8'; g.strokeStyle = '#2b3036'; g.lineWidth = 3;
+    g.beginPath(); g.moveTo(0, -36); g.lineTo(6, -26); g.lineTo(6, 14); g.lineTo(-6, 14); g.lineTo(-6, -26); g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = '#b8862c'; g.fillRect(-16, 14, 32, 6); g.strokeRect(-16, 14, 32, 6);
+    g.fillStyle = '#5b3a1c'; g.fillRect(-4, 20, 8, 14); g.strokeRect(-4, 20, 8, 14);
+    g.restore();
+  } else if (t === 7) { // cracks and a dead twig
+    g.strokeStyle = 'rgba(20,18,16,0.8)'; g.lineWidth = 3; g.beginPath();
+    g.moveTo(-20, -24); g.lineTo(-6, -6); g.lineTo(-14, 14); g.moveTo(-6, -6); g.lineTo(14, 2); g.lineTo(22, 22); g.moveTo(14, 2); g.lineTo(26, -16);
+    g.stroke();
+    g.strokeStyle = '#4a4540'; g.lineWidth = 4; g.beginPath(); g.moveTo(4, -40); g.lineTo(10, -18); g.moveTo(8, -30); g.lineTo(20, -40); g.stroke();
+  } else if (t === 6) { // coin with a crown
+    g.strokeStyle = 'rgba(92,62,4,0.7)'; g.lineWidth = 3; g.beginPath(); g.arc(0, 0, 31, 0, Math.PI * 2); g.stroke();
+    g.fillStyle = 'rgba(110,74,10,0.85)'; g.beginPath();
+    g.moveTo(-18, 12); g.lineTo(-20, -10); g.lineTo(-9, 0); g.lineTo(0, -16); g.lineTo(9, 0); g.lineTo(20, -10); g.lineTo(18, 12); g.closePath(); g.fill();
+  }
+  // Shine
+  const sh = g.createLinearGradient(0, -44, 0, 6); sh.addColorStop(0, 'rgba(255,255,255,0.55)'); sh.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = sh; g.beginPath(); g.ellipse(-8, -18, 22, 13, -0.5, 0, Math.PI * 2); g.fill();
+  g.restore();
+  g.restore();
+}
+// Small gem pictures for the hero card.
+const iconUrl = new Map();
+function gemIcon(t) { return `art/gem-${Bd.KINDS[t]}.webp`; }
+
+// ---------- state ----------
+let S = Save.load();
+setFx(S.settings.fx); setMusicOn(S.settings.music); setVoiceOn(S.settings.voice);
+let B = null; // the battle
+let busy = false, selected = null, hintAt = 0, hintMove = null, battleNo = 0, picking = null;
+const vis = new Map(); // gem id -> {x, y, s, a}
+let dying = [], parts = [], beams = [], flashes = [], highlight = null, chainText = null;
+
+// ---------- layout ----------
+const canvas = $('board'), ctx = canvas.getContext('2d');
+let dpr = 1, cell = 48, padX = 12, padTop = 40, cw = 0, ch = 0;
+function layout() {
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const vvz = window.visualViewport && window.visualViewport.scale > 1 ? window.visualViewport.scale : 1;
+  dpr = Math.min((window.devicePixelRatio || 1) * vvz, 3);
+  const land = vw > vh * 1.08;
+  document.body.classList.toggle('land', land);
+  let cellW, cellH;
+  const scs = getComputedStyle($('stage'));
+  const padT = parseFloat(scs.paddingTop) || 46, padB = parseFloat(scs.paddingBottom) || 8;
+  if (land) {
+    const side = Math.max(200, Math.min(330, vw * 0.25));
+    document.documentElement.style.setProperty('--side', side + 'px');
+    cellW = (vw - side * 2 - 44) / 8.6;
+    cellH = (vh - padT - padB - 18) / 9.32;
+  } else {
+    // Measure the foes and the heroes at full width, then give the board what is left.
+    const fh = $('foes').offsetHeight, hh = $('heroes').offsetHeight;
+    cellW = (vw - 16) / 8.6;
+    cellH = (vh - padT - padB - fh - hh - 12 - 16 - 4) / 9.32;
+  }
+  cell = Math.max(30, Math.floor(Math.min(cellW, cellH, 88)));
+  padX = Math.round(cell * 0.3); padTop = Math.round(cell * 1.02);
+  cw = cell * SIZE + padX * 2; ch = cell * SIZE + padTop + padX;
+  canvas.style.width = cw + 'px'; canvas.style.height = ch + 'px';
+  canvas.width = Math.round(cw * dpr); canvas.height = Math.round(ch * dpr);
+  document.documentElement.style.setProperty('--boardw', cw + 'px');
+  spriteCache.clear();
+  // Safari can composite a canvas layer at a lower resolution; rebuilding the layer once keeps it sharp
+  // (the fix that worked in Defend the Realm).
+  canvas.style.display = 'none'; void canvas.offsetHeight; canvas.style.display = '';
+}
+window.addEventListener('resize', layout);
+if (window.visualViewport) window.visualViewport.addEventListener('resize', layout);
+
+const cellX = (c) => padX + c * cell;
+const cellY = (r) => padTop + r * cell;
+
+// ---------- tweens ----------
+let now = performance.now(), speed = S.settings.speed;
+const tweens = [];
+const ease = { out: (k) => 1 - Math.pow(1 - k, 3), inq: (k) => k * k, inout: (k) => (k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2), back: (k) => { const c1 = 1.7, c3 = c1 + 1; return 1 + c3 * Math.pow(k - 1, 3) + c1 * Math.pow(k - 1, 2); } };
+function tween(obj, to, ms, e = ease.out) {
+  return new Promise((done) => {
+    const from = {};
+    // A newer tween on the same thing takes over: the older one stops where it is, so the two can't fight.
+    for (let i = tweens.length - 1; i >= 0; i--) { const tw = tweens[i]; if (tw.obj === obj && Object.keys(to).some((k) => k in tw.to)) { tweens.splice(i, 1); tw.done(); } }
+    for (const k in to) from[k] = obj[k];
+    tweens.push({ obj, from, to, t0: now, ms: ms / speed, e, done, gem: !!obj.gem });
+  });
+}
+const wait = (ms) => new Promise((r) => setTimeout(r, ms / speed));
+function runTweens() {
+  for (let i = tweens.length - 1; i >= 0; i--) {
+    const tw = tweens[i];
+    const k = Math.min(1, (now - tw.t0) / tw.ms), v = tw.e(k);
+    for (const key in tw.to) tw.obj[key] = tw.from[key] + (tw.to[key] - tw.from[key]) * v;
+    if (k >= 1) { tweens.splice(i, 1); tw.done(); }
+  }
+}
+function visOf(id, r, c) {
+  let v = vis.get(id);
+  if (!v) { v = { x: c, y: r, s: 1, a: 1, gem: true }; vis.set(id, v); }
+  return v;
+}
+
+// ---------- drawing ----------
+function frame(t) {
+  now = t;
+  runTweens();
+  draw();
+  requestAnimationFrame(frame);
+}
+const LOCK_ART = new Image(); LOCK_ART.src = 'art/ic-lock.webp';
+// A small brass padlock on a heist's lock gems (drawn until Eric's painted padlock has loaded).
+function drawLock(x, y, r) {
+  ctx.save();
+  ctx.lineWidth = r * 0.28; ctx.strokeStyle = '#3a2208';
+  ctx.beginPath(); ctx.arc(x, y - r * 0.35, r * 0.5, Math.PI, 0); ctx.stroke();
+  ctx.lineWidth = r * 0.16; ctx.strokeStyle = '#e8c86a';
+  ctx.beginPath(); ctx.arc(x, y - r * 0.35, r * 0.5, Math.PI, 0); ctx.stroke();
+  roundRect(x - r * 0.75, y - r * 0.4, r * 1.5, r * 1.15, r * 0.22);
+  ctx.fillStyle = '#d9a73a'; ctx.fill(); ctx.lineWidth = r * 0.14; ctx.strokeStyle = '#3a2208'; ctx.stroke();
+  ctx.fillStyle = '#3a2208'; ctx.beginPath(); ctx.arc(x, y + r * 0.08, r * 0.17, 0, Math.PI * 2); ctx.fill(); ctx.fillRect(x - r * 0.07, y + r * 0.1, r * 0.14, r * 0.35);
+  ctx.restore();
+}
+function roundRect(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, r) : ctx.rect(x, y, w, h); }
+function draw() {
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, cw, ch);
+  // Tray of carved oak with a brass rim.
+  const tx = padX * 0.35, ty = padTop - padX * 0.65, tw = cw - padX * 0.7, th = ch - ty - padX * 0.35;
+  const wood = ctx.createLinearGradient(0, ty, 0, ty + th); wood.addColorStop(0, '#6b4528'); wood.addColorStop(1, '#3d2614');
+  roundRect(tx, ty, tw, th, cell * 0.28); ctx.fillStyle = wood; ctx.fill();
+  if (B && Bt.choked(B)) { ctx.fillStyle = 'rgba(140,136,128,0.35)'; ctx.fill(); }
+  ctx.lineWidth = 2; ctx.strokeStyle = '#c9a24a'; ctx.stroke();
+  roundRect(tx + 3, ty + 3, tw - 6, th - 6, cell * 0.24); ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.stroke();
+  // The well and its squares.
+  roundRect(padX - 3, padTop - 3, cell * SIZE + 6, cell * SIZE + 6, cell * 0.12); ctx.fillStyle = '#1e130b'; ctx.fill();
+  for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) {
+    ctx.fillStyle = (r + c) % 2 ? 'rgba(255,230,190,0.055)' : 'rgba(255,230,190,0.1)';
+    ctx.fillRect(cellX(c), cellY(r), cell, cell);
+  }
+  // The next row, above the board.
+  if (B) {
+    const ny = padTop - padX * 0.65 - cell * 0.52;
+    ctx.fillStyle = 'rgba(20,12,6,0.55)'; roundRect(padX, ny - cell * 0.3, cell * SIZE, cell * 0.6, cell * 0.3); ctx.fill();
+    const q = Bd.nextRow(B.board);
+    for (let c = 0; c < SIZE; c++) {
+      const p = previewPop[c] ?? 1, sz = cell * 0.5 * p;
+      if (sz > 1) ctx.drawImage(gemSprite(q[c], Math.round(cell * 0.5 * dpr)), cellX(c) + cell / 2 - sz / 2, ny - sz / 2, sz, sz);
+      // A small arrow under each: these fall next.
+      const ax = cellX(c) + cell / 2, ay = ny + cell * 0.36;
+      ctx.fillStyle = 'rgba(228,192,99,0.55)';
+      ctx.beginPath(); ctx.moveTo(ax - cell * 0.09, ay); ctx.lineTo(ax + cell * 0.09, ay); ctx.lineTo(ax, ay + cell * 0.08); ctx.closePath(); ctx.fill();
+    }
+  }
+  if (!B) return;
+  const px = Math.round(cell * dpr);
+  // Gems fall in from the top edge of the well, so clip there.
+  ctx.save();
+  ctx.beginPath(); ctx.rect(padX - 3, padTop - 2, cell * SIZE + 6, cell * SIZE + 6); ctx.clip();
+  const g = B.board.grid;
+  const pulse = 0.5 + 0.5 * Math.sin(now / 160);
+  for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) {
+    const gm = g[r][c]; if (!gm) continue;
+    const v = visOf(gm.id, r, c);
+    let s = v.s, x = cellX(v.x) + cell / 2, y = cellY(v.y) + cell / 2;
+    const isSel = selected && selected[0] === r && selected[1] === c;
+    const isHint = hintMove && now > hintAt && hintMove.some(([hr, hc]) => hr === r && hc === c);
+    const isHi = highlight && highlight.some(([hr, hc]) => hr === r && hc === c);
+    if (isSel) s *= 1.08 + 0.03 * pulse;
+    if (isHint) s *= 1 + 0.06 * pulse;
+    if (isSel || isHi || isHint) {
+      ctx.fillStyle = isHi ? `rgba(255,90,60,${0.3 + 0.25 * pulse})` : `rgba(255,236,170,${0.22 + 0.2 * pulse})`;
+      roundRect(cellX(v.x) + 2, cellY(v.y) + 2, cell - 4, cell - 4, cell * 0.2); ctx.fill();
+    }
+    if (gm.spark) drawSparkGlow(x, y, s);
+    ctx.globalAlpha = v.a * (picking && (gm.t === WITHER || gm.t === BLADE) ? 0.35 : 1);
+    const sz = cell * 0.92 * s;
+    ctx.drawImage(gemSprite(gm.t, px), x - sz / 2, y - sz / 2, sz, sz);
+    ctx.globalAlpha = 1;
+    if (gm.spark) drawSparkRays(x, y, s);
+    if (gm.lock) { if (LOCK_ART.complete && LOCK_ART.naturalWidth) { const lw = cell * 0.36, lh = lw * LOCK_ART.naturalHeight / LOCK_ART.naturalWidth; ctx.drawImage(LOCK_ART, x + cell * 0.38 * s - lw, y + cell * 0.42 * s - lh, lw, lh); } else drawLock(x + cell * 0.24 * s, y + cell * 0.24 * s, cell * 0.2); }
+  }
+  for (const d of dying) {
+    const x = cellX(d.c) + cell / 2, y = cellY(d.r) + cell / 2, sz = cell * 0.92 * d.s;
+    ctx.globalAlpha = Math.max(0, d.a);
+    ctx.drawImage(gemSprite(d.t, px), x - sz / 2, y - sz / 2, sz, sz);
+    ctx.globalAlpha = 1;
+  }
+  ctx.restore();
+  // Bursts across a row and a column.
+  for (let i = beams.length - 1; i >= 0; i--) {
+    const b = beams[i], k = (now - b.t0) / (380 / speed);
+    if (k >= 1) { beams.splice(i, 1); continue; }
+    ctx.globalAlpha = 1 - k; ctx.fillStyle = '#fff3c4';
+    const w = cell * (0.5 - 0.35 * k);
+    ctx.fillRect(padX, cellY(b.r) + cell / 2 - w / 2, cell * SIZE, w);
+    ctx.fillRect(cellX(b.c) + cell / 2 - w / 2, padTop, w, cell * SIZE);
+    ctx.globalAlpha = 1;
+  }
+  for (let i = flashes.length - 1; i >= 0; i--) {
+    const f = flashes[i], k = (now - f.t0) / (420 / speed);
+    if (k >= 1) { flashes.splice(i, 1); continue; }
+    ctx.strokeStyle = f.col; ctx.globalAlpha = 1 - k; ctx.lineWidth = 3 * (1 - k) + 1;
+    ctx.beginPath(); ctx.arc(cellX(f.c) + cell / 2, cellY(f.r) + cell / 2, cell * (0.3 + 0.7 * k), 0, Math.PI * 2); ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+  // Particles.
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const p = parts[i], age = (now - p.t0) / 1000 * speed;
+    if (age > p.life) { parts.splice(i, 1); continue; }
+    const k = age / p.life;
+    const x = p.x + p.vx * age, y = p.y + p.vy * age + 0.5 * 900 * age * age * p.g;
+    ctx.globalAlpha = 1 - k; ctx.fillStyle = p.col;
+    ctx.beginPath(); ctx.arc(x, y, p.size * (1 - k * 0.6), 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  if (chainText && now - chainText.t0 < 900 / speed) {
+    const k = (now - chainText.t0) / (900 / speed);
+    ctx.globalAlpha = k < 0.7 ? 1 : 1 - (k - 0.7) / 0.3;
+    ctx.font = `${Math.round(cell * 0.62)}px Lilita, Nunito, sans-serif`; ctx.textAlign = 'center';
+    const y = padTop + cell * SIZE / 2 - cell * 0.4 * k;
+    ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(40,20,6,0.85)'; ctx.strokeText(chainText.text, cw / 2, y);
+    ctx.fillStyle = '#ffe08a'; ctx.fillText(chainText.text, cw / 2, y);
+    ctx.globalAlpha = 1;
+  }
+}
+function drawSparkGlow(x, y, s) {
+  const r = cell * 0.55 * s * (0.9 + 0.1 * Math.sin(now / 120));
+  const gl = ctx.createRadialGradient(x, y, 2, x, y, r);
+  gl.addColorStop(0, 'rgba(255,250,210,0.95)'); gl.addColorStop(1, 'rgba(255,210,90,0)');
+  ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+}
+function drawSparkRays(x, y, s) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(now / 700);
+  ctx.strokeStyle = 'rgba(255,255,235,0.9)'; ctx.lineWidth = 2;
+  for (let i = 0; i < 4; i++) { ctx.rotate(Math.PI / 4); ctx.beginPath(); ctx.moveTo(-cell * 0.42 * s, 0); ctx.lineTo(cell * 0.42 * s, 0); ctx.stroke(); }
+  ctx.restore();
+}
+const previewPop = new Array(SIZE).fill(1);
+
+function burst(r, c, t, n = 9) {
+  const x = cellX(c) + cell / 2, y = cellY(r) + cell / 2, L = LOOK[t] || LOOK[5];
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, sp = cell * (2 + Math.random() * 4);
+    parts.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - cell * 2, g: 0.6 + Math.random() * 0.6, life: 0.45 + Math.random() * 0.35, size: cell * (0.05 + Math.random() * 0.06), col: i % 3 ? L.glow : L.hi, t0: now });
+  }
+}
+
+// ---------- the cards ----------
+const MOVE_ICON = { grasp: '\u270b', dive: '\u2193', ash: '\u2601', fist: '\u270a', talon: '\u2694', ashstorm: '\u2601', muster: '\u2691', cleave: '\u2694' };
+const heroEl = (id) => document.querySelector(`.hcard[data-id="${id}"]`);
+const foeEl = (key) => document.querySelector(`.fcard[data-key="${key}"]`);
+
+// Marks on the ring's rim where each ability becomes affordable.
+function ticks(h) {
+  const stops = [];
+  for (const a of [...h.abilities].sort((x, y) => x.cost - y.cost)) {
+    const d = (360 * a.cost) / Bt.MANA_MAX;
+    stops.push(`transparent ${d - 4}deg`, `#1a0f08 ${d - 4}deg`, `#1a0f08 ${d - 2.5}deg`, `#fff6d0 ${d - 2.5}deg`, `#fff6d0 ${d + 2.5}deg`, `#1a0f08 ${d + 2.5}deg`, `#1a0f08 ${d + 4}deg`, `transparent ${d + 4}deg`);
+  }
+  return `conic-gradient(transparent 0deg, ${stops.join(', ')}, transparent 360deg)`;
+}
+function buildCards() {
+  document.body.dataset.kind = B.type;
+  $('foes').innerHTML = B.goal ? `<div class="goalcard"><span class="ghead">The forgery needs</span><div class="gtiles">${goalTiles(B.goal.need, B.goal.got)}</div><span class="gmoves"><b id="gleft">${B.goal.left}</b> moves left</span></div>` : B.foes.map((f, i) => `
+    <button class="fcard" data-key="${f.key}" data-i="${i}" aria-label="${f.name}">
+      <span class="tmark" aria-hidden="true"></span>
+      <span class="ring"><img class="pic" src="${f.pic}" alt=""><img class="fcol" src="${gemIcon(f.colour)}" alt=""></span>
+      <span class="info"><span class="name">${f.short}</span>
+        <span class="life"><span class="trail"></span><span class="fill"></span><span class="lifenum"></span></span>
+        <span class="intent"><b class="mi">${MOVE_ICON[f.move.id] || '!'}</b><span class="mt"></span></span></span>
+    </button>`).join('');
+  $('heroes').innerHTML = B.heroes.map((h) => `
+    <button class="hcard" data-id="${h.id}" aria-label="${h.name}">
+      <span class="ring"><span class="ticks" style="background:${ticks(h)}"></span><img class="pic" src="${h.pic}" alt=""><span class="mnum"></span></span>
+      <span class="badges"></span>
+      <span class="name">${h.short}</span>${h.id === 'simonus' ? '<span class="memo" title="Memory"><i></i></span>' : ''}
+      <span class="life"><span class="trail"></span><span class="fill"></span><span class="lifenum"></span></span>
+      <span class="foot"><span class="cols">${h.colours.map((k) => `<img src="${gemIcon(k)}" alt="">`).join('')}</span><span class="atk" title="Attack"><img src="${gemIcon(BLADE)}" alt="Attack"><b></b></span></span>
+    </button>`).join('');
+  document.querySelectorAll('.fcard').forEach((el) => el.addEventListener('click', () => { unlock(); if (!B || B.over) return; B.target = +el.dataset.i; refresh(); openFoe(+el.dataset.i); }));
+  document.querySelectorAll('.hcard').forEach((el) => el.addEventListener('click', () => { unlock(); openAbilities(el.dataset.id); }));
+}
+
+function refresh() {
+  if (!B) return;
+  const tgt = Bt.targetFoe(B);
+  B.foes.forEach((f) => {
+    const el = foeEl(f.key); if (!el) return;
+    const pct = (100 * f.life) / f.max;
+    el.querySelector('.fill').style.width = pct + '%';
+    el.querySelector('.trail').style.width = pct + '%';
+    el.querySelector('.lifenum').textContent = `${f.life}`;
+    el.querySelector('.mt').textContent = f.life > 0 ? `${f.move.name} in ${Math.max(1, f.left)}` : f.freed ? 'Freed' : '';
+    el.classList.toggle('freed', !!f.freed);
+    if (f.freed && !el.dataset.fr) { el.dataset.fr = '1'; popText(el, 'Freed!', 'freed'); bloom('fx-ward', el, { size: 1.5, ms: 900, rise: 16 }); sfx.spark(); }
+    el.querySelector('.mi').textContent = MOVE_ICON[f.move.id] || '!';
+    el.classList.toggle('soon', f.life > 0 && f.left <= 1);
+    el.classList.toggle('down', f.life <= 0);
+    el.classList.toggle('target', f === tgt);
+    el.classList.toggle('front', f === Bt.front(B.foes));
+  });
+  const struck = B.turn !== 'over' ? Bt.struckHero(B) : null;
+  B.heroes.forEach((h) => {
+    const el = heroEl(h.id); if (!el) return;
+    const pct = (100 * h.life) / h.max;
+    el.querySelector('.fill').style.width = pct + '%';
+    el.querySelector('.trail').style.width = pct + '%';
+    el.style.setProperty('--m', (h.mana / Bt.MANA_MAX).toFixed(3));
+    el.querySelector('.mnum').textContent = h.mana;
+    const ready = h.life > 0 && h.abilities.some((a) => h.mana >= a.cost);
+    el.classList.toggle('ready', ready && B.turn === 'hero' && !B.over);
+    el.classList.toggle('down', h.life <= 0);
+    el.classList.toggle('struck', h === struck);
+    // Each hero's Attack; the hero in front is the one whose Attack the Blades use.
+    el.classList.toggle('lead', h === Bt.front(B.heroes));
+    el.querySelector('.atk b').textContent = h.attack;
+    el.querySelector('.lifenum').textContent = h.life;
+    if (h.id === 'simonus') el.querySelector('.memo i').style.width = `${(100 * B.memory) / Bt.MEMORY_MAX}%`;
+    el.querySelector('.badges').innerHTML = (h.guard > 0 ? `<i class="bd guard" title="Holding the line">\u26e8${h.guard}</i>` : '') + (h.cover > 0 ? `<i class="bd cover" title="In cover">\u2618${h.cover}</i>` : '') + (h.id === 'simonus' && B.tune > 0 ? `<i class="bd tune" title="Campfire Tune">\u266b${B.tune}</i>` : '');
+  });
+  const lead = Bt.front(B.heroes), foe = Bt.front(B.foes);
+  const blades = B.goal ? ` \u00b7 ${B.goal.left} moves left` : B.heist ? ` \u00b7 Locks ${B.heist.got} of ${B.heist.locks}` : lead && foe ? ` \u00b7 Blades: ${lead.short} strikes for ${bladeHarm(lead, foe, 3)}` : '';
+  $('turnlbl').textContent = B.over ? '' : picking ? 'Tap a gem' : B.turn === 'hero' ? 'Your move' + blades : 'The foes move' + (B.heist ? blades : '');
+  if (B.goal) {
+    for (const [k, n] of Object.entries(B.goal.need)) { const t = document.querySelector(`.gtile[data-k="${k}"]`); if (t) { t.querySelector('b').textContent = `${B.goal.got[k]}/${n}`; t.classList.toggle('met', B.goal.got[k] >= n); } }
+    if ($('gleft')) { $('gleft').textContent = B.goal.left; $('gleft').parentElement.classList.toggle('low', B.goal.left <= 3); }
+  }
+  $('crowns').textContent = S.crowns + B.crowns;
+  $('choke').hidden = !Bt.choked(B);
+  if (abilFor) fillAbilities();
+  else if (foeFor) fillFoe();
+}
+function setTurn() {
+  document.body.dataset.turn = B.over ? 'over' : B.turn;
+  refresh();
+}
+
+// What a line of Blades does now: n in a line from the hero in front, against the front foe.
+function bladeHarm(h, f, n) { return Math.max(1, Bt.strikeHarm(h.attack, { size: n, longest: n }) - f.armor); }
+
+// ---------- the ability card, beside the hero tapped; the foe card, beside the foe tapped ----------
+let abilFor = null, foeFor = null;
+function placeBeside(card, tile, below) {
+  card.hidden = false;
+  const r = tile.getBoundingClientRect(), cw2 = card.offsetWidth, ch2 = card.offsetHeight;
+  let x, y;
+  if (document.body.classList.contains('land')) {
+    x = below ? r.left - cw2 - 10 : r.right + 10;
+    y = Math.max(8, Math.min(window.innerHeight - ch2 - 8, r.top + r.height / 2 - ch2 / 2));
+  } else {
+    x = Math.min(window.innerWidth - cw2 - 8, Math.max(8, r.left + r.width / 2 - cw2 / 2));
+    y = below ? Math.min(window.innerHeight - ch2 - 8, r.bottom + 10) : Math.max(8, r.top - ch2 - 10);
+  }
+  card.style.left = x + 'px'; card.style.top = y + 'px';
+}
+function openFoe(i) {
+  const f = B.foes[i];
+  if (!f) return;
+  if (foeFor === f.key) return closeAbilities();
+  closeAbilities();
+  foeFor = f.key;
+  fillFoe();
+  placeBeside($('abil'), foeEl(f.key), true);
+}
+function fillFoe() {
+  const f = B.foes.find((x) => x.key === foeFor);
+  if (!f) return closeAbilities();
+  const fc = Bt.forecast(B, f);
+  $('abil').innerHTML = `
+    <button class="close" id="abx" aria-label="Close"></button>
+    <div class="ahead"><span class="aname">${f.name}</span><span class="amana"><b>${f.life}/${f.max}</b>&nbsp;life</span></div>
+    <div class="fstats"><span>Attack <b>${f.attack}</b></span><span>Armor <b>${f.armor}</b></span><span class="fcolour"><img src="${gemIcon(f.colour)}" alt="">${KIND_NAMES[f.colour]}</span></div>
+    <div class="arow foe">
+      <span class="mi big">${MOVE_ICON[f.move.id] || '!'}</span>
+      <div class="atext"><b>${f.move.name}, in ${Math.max(1, f.left)} foe turn${Math.max(1, f.left) > 1 ? 's' : ''}</b><span>${fc.text}</span><span class="atgt">Every ${f.move.every} foe turns. ${f.move.alarm || f.move.escape ? 'Nothing hurries it' : `When the foes match ${KIND_NAMES[f.colour]} gems, it comes a turn sooner`}. Fine Print and Light Fingers put it off.</span></div>
+    </div>
+    ${f.processed ? `<p class="ftip taken">One of the taken. ${Bt.singer(B) ? `With Simonus standing, beating it frees it. The Song frees it at ${Bt.freeAt(f)} Life or less.` : 'With Simonus in the line, beating it would free it.'}</p>` : ''}
+    <p class="ftip">${f === Bt.targetFoe(B) ? 'Your target for Longbow Shot, Ember Strike and the rest.' : ''}${f === Bt.front(B.foes) ? ' Your Blades strike this foe first.' : ''}</p>`;
+  $('abil').querySelector('#abx').addEventListener('click', closeAbilities);
+}
+function openAbilities(id) {
+  if (!B || B.over) return;
+  if (abilFor === id) return closeAbilities();
+  closeAbilities();
+  abilFor = id;
+  fillAbilities();
+  placeBeside($('abil'), heroEl(id), false);
+  document.querySelectorAll('.hcard').forEach((el) => el.classList.toggle('open', el.dataset.id === id));
+}
+function closeAbilities() {
+  abilFor = null; foeFor = null; $('abil').hidden = true;
+  document.querySelectorAll('.hcard').forEach((el) => el.classList.remove('open'));
+}
+function bladeLine(h) {
+  const f = Bt.front(B.foes), lead = Bt.front(B.heroes);
+  if (h !== lead || !f) return `Attack ${h.attack}. Only the hero in front strikes with Blades; ${lead ? lead.short + ' is in front now' : ''}.`;
+  return `Attack ${h.attack}, and in front: Blades strike the ${f.short} for ${bladeHarm(h, f, 3)} with three in a line, ${bladeHarm(h, f, 4)} with four, ${bladeHarm(h, f, 5)} with five.`;
+}
+function fillAbilities() {
+  const h = B.heroes.find((x) => x.id === abilFor);
+  if (!h) return closeAbilities();
+  const tgt = Bt.targetFoe(B);
+  const card = $('abil');
+  card.innerHTML = `
+    <button class="close" id="abx" aria-label="Close"></button>
+    <div class="ahead"><span class="aname">${h.name}</span><span class="amana" title="Mana, filled by ${KIND_NAMES[h.colours[0]]} and ${KIND_NAMES[h.colours[1]]} gems"><img src="${gemIcon(h.colours[0])}" alt="${KIND_NAMES[h.colours[0]]}"><img src="${gemIcon(h.colours[1])}" alt="${KIND_NAMES[h.colours[1]]}"><b>${h.mana}/${Bt.MANA_MAX}</b></span></div>
+    <div class="bline"><img src="${gemIcon(BLADE)}" alt="">${bladeLine(h)}</div>
+    ${h.abilities.map((a) => {
+      const ok = Bt.canCast(B, h, a) && !busy;
+      const frees = a.id === 'song' && tgt && tgt.processed && tgt.life <= Bt.freeAt(tgt);
+      const tline = a.target === 'foe' ? `<span class="atgt">Target: ${tgt ? tgt.short : ''}${a.id === 'song' ? (frees ? ', who would be freed' : tgt && tgt.processed ? `, freed at ${Bt.freeAt(tgt)} Life or less` : ', not one of the taken') : ''}. Tap a foe to change it.</span>` : '';
+      const mline = a.memory ? `<span class="amem"><b>Memory ${B.memory} of ${Bt.MEMORY_MAX}.</b> ${B.memory >= Bt.SONG_MEMORY ? `Each Song takes ${Bt.SONG_MEMORY}, for good. Only you see this.` : 'The song has nothing left to take.'}</span>` : '';
+      return `<div class="arow">
+        <img class="aico" src="${a.icon}" alt="">
+        <div class="atext"><b>${a.name}${a.quick ? ' <em>quick</em>' : ''}</b><span>${a.text}</span>${tline}${mline}</div>
+        <button class="use primary ${ok ? 'gold' : ''}" data-a="${a.id}" ${ok ? '' : 'disabled'} aria-label="Use ${a.name}, ${a.cost} mana"><span class="ucost">${a.cost}</span>Use</button>
+      </div>`;
+    }).join('')}`;
+  card.querySelector('#abx').addEventListener('click', closeAbilities);
+  card.querySelectorAll('.use').forEach((b) => b.addEventListener('click', () => { unlock(); useAbility(h.id, b.dataset.a); }));
+}
+
+// Words that fly from the board to a card.
+// ---------- effects: painted pieces that fly between the cards (Defend the Realm's effect art) ----------
+const centre = (el) => { if (!el) return null; const r = (el.querySelector('.ring') || el).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width }; };
+function fxImg(src, size) {
+  const im = document.createElement('img');
+  im.className = 'fx'; im.src = 'art/' + src + '.webp'; im.alt = '';
+  im.style.width = size + 'px';
+  document.body.append(im);
+  return im;
+}
+// Something flies from one card to another (an arrow, a blade, a flame). Resolves when it lands.
+function fly(src, fromEl, toEl, { size = 56, ms = 320, spin = false, arc = 0 } = {}) {
+  const a = centre(fromEl), b = centre(toEl);
+  if (!a || !b) return Promise.resolve();
+  const im = fxImg(src, size);
+  const ang = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
+  const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 - arc };
+  const at = (p, extra = '') => `translate(${p.x - size / 2}px, ${p.y - size / 2}px) rotate(${spin ? 0 : ang}deg) ${extra}`;
+  const anim = im.animate([
+    { transform: at(a, spin ? 'rotate(0deg) scale(0.6)' : 'scale(0.7)'), opacity: 0.2 },
+    { transform: at(mid, spin ? 'rotate(200deg) scale(1)' : 'scale(1)'), opacity: 1, offset: 0.5 },
+    { transform: at(b, spin ? 'rotate(400deg) scale(0.9)' : 'scale(0.95)'), opacity: 1 },
+  ], { duration: ms / speed, easing: 'cubic-bezier(.5,0,.8,.6)' });
+  return anim.finished.catch(() => {}).then(() => im.remove());
+}
+// Something blooms over a card (a burst, a ward, a puff) and fades.
+function bloom(src, el, { size = 1.3, ms = 600, rise = 0 } = {}) {
+  const c = centre(el); if (!c) return;
+  const px = c.w * size, im = fxImg(src, px);
+  const at = (dy, sc) => `translate(${c.x - px / 2}px, ${c.y - px / 2 + dy}px) scale(${sc})`;
+  im.animate([
+    { transform: at(0, 0.4), opacity: 0 },
+    { transform: at(-rise * 0.4, 1.05), opacity: 1, offset: 0.25 },
+    { transform: at(-rise, 1.15), opacity: 0 },
+  ], { duration: ms / speed, easing: 'ease-out' }).finished.catch(() => {}).then(() => im.remove());
+}
+// A card leans toward its target as it strikes.
+function lunge(el, down = false) {
+  if (!el) return;
+  el.animate([{ transform: 'none' }, { transform: `translateY(${down ? 10 : -10}px) scale(1.06)` }, { transform: 'none' }], { duration: 260 / speed, easing: 'ease-out' });
+}
+const lead = () => B && Bt.front(B.heroes), frontFoe = () => B && Bt.front(B.foes);
+// The Blades of a round, struck by whoever is in front.
+async function bladeFx(hits, foesTurn) {
+  if (!hits.length) return;
+  const from = foesTurn ? foeEl(frontFoe()?.key) : heroEl(lead()?.id);
+  lunge(from, foesTurn);
+  const to = foesTurn ? heroEl(hits[0].hero) : foeEl(hits[0].foe);
+  await fly('fx-sparks', from, to, { size: 48, ms: 240, spin: true });
+  bloom(hits.some((h) => h.heavy) ? 'fx-burst' : 'fx-sparks', to, { size: 1.2, ms: 450 });
+}
+// Each ability's look.
+async function abilityFx(h, a, fx) {
+  const me = heroEl(h.id), at = fx.hits[0] ? foeEl(fx.hits[0].foe) : fx.delayed[0] ? foeEl(fx.delayed[0].foe) : null;
+  lunge(me);
+  switch (a) {
+    case 'emberstrike': await fly('fx-flame', me, at, { size: 60, ms: 340 }); bloom('fx-fireburst', at, { size: 1.6, ms: 700 }); break;
+    case 'holdline': bloom('fx-wardring', me, { size: 1.8, ms: 900 }); break;
+    case 'longbow': await fly('fx-arrow', me, at, { size: 70, ms: 300, arc: 30 }); bloom('fx-sparks', at, { size: 1.1, ms: 400 }); break;
+    case 'cover': bloom('fx-puff', me, { size: 1.7, ms: 800, rise: 10 }); bloom('fx-heal', me, { size: 1.3, ms: 900, rise: 24 }); break;
+    case 'orders': bloom('fx-warcry', me, { size: 1.6, ms: 700 }); break;
+    case 'fineprint': await fly('fx-stun', me, at, { size: 44, ms: 300, spin: true }); bloom('fx-stun', at, { size: 1.2, ms: 800, rise: 12 }); break;
+    case 'fingers': await fly('fx-sparks', me, at, { size: 40, ms: 240, spin: true }); bloom('fx-loot', at, { size: 1, ms: 700, rise: 30 }); fly('fx-loot', at, $('crowns'), { size: 34, ms: 520, arc: 40 }); break;
+    case 'lock': bloom('fx-chips', me, { size: 1.3, ms: 600 }); break;
+    case 'song': bloom('fx-heal', me, { size: 1.8, ms: 900, rise: 20 }); for (const x of fx.heals) if (x.hero !== h.id) bloom('fx-heal', heroEl(x.hero), { size: 1.3, ms: 800, rise: 18 }); break;
+    case 'tune': bloom('fx-heal', me, { size: 1.5, ms: 800, rise: 20 }); break;
+  }
+}
+// A foe's shown move landing.
+async function foeMoveFx(f, act) {
+  const me = foeEl(f.key);
+  lunge(me, true);
+  const to = act.hits[0] ? heroEl(act.hits[0].hero) : null;
+  if (act.move === 'talon') { await fly('fx-feathers', me, to, { size: 64, ms: 320 }); bloom('fx-burst', to, { size: 1.5, ms: 600 }); }
+  else if (to) { await fly('fx-sparks', me, to, { size: 44, ms: 260, spin: true }); bloom(act.hits[0].warded ? 'fx-ward' : 'fx-burst', to, { size: 1.4, ms: 550 }); }
+  if (act.laid.length) bloom('fx-ghost', canvas, { size: 0.5, ms: 900, rise: 40 });
+}
+
+// A hero's short line, not more than one every few seconds so it never chatters.
+let lastBark = 0;
+function bark(hero, what, force = false) {
+  const t = performance.now();
+  if (!force && t - lastBark < 6000) return;
+  lastBark = t; speak(`${hero}-${what}`);
+}
+
+function floater(text, cls, fromRC, toEl) {
+  if (!toEl) return;
+  const f = document.createElement('div');
+  f.className = 'floater ' + cls; f.textContent = text;
+  const cr = canvas.getBoundingClientRect();
+  const x0 = fromRC ? cr.left + cellX(fromRC[1]) + cell / 2 : cr.left + cw / 2, y0 = fromRC ? cr.top + cellY(fromRC[0]) + cell / 2 : cr.top + ch / 2;
+  f.style.left = x0 + 'px'; f.style.top = y0 + 'px';
+  document.body.append(f);
+  const tr = toEl.getBoundingClientRect();
+  requestAnimationFrame(() => {
+    f.style.transform = `translate(${tr.left + tr.width / 2 - x0}px, ${tr.top + tr.height / 2 - y0}px) scale(0.8)`;
+    f.style.opacity = '0.2';
+  });
+  setTimeout(() => f.remove(), 750);
+}
+function popText(el, text, cls = '') {
+  if (!el) return;
+  const r = (el.querySelector('.ring') || el).getBoundingClientRect();
+  const f = document.createElement('div');
+  f.className = 'dmg ' + cls; f.textContent = text;
+  f.style.top = r.top + r.height * 0.4 + 'px';
+  document.body.append(f);
+  // Keep the words on screen when the card sits at an edge.
+  const half = f.offsetWidth / 2 + 6;
+  f.style.left = Math.min(innerWidth - half, Math.max(half, r.left + r.width / 2)) + 'px';
+  setTimeout(() => f.remove(), 1100);
+}
+function shake(el) { if (!el) return; el.classList.remove('hit'); void el.offsetWidth; el.classList.add('hit'); }
+function showHits(hits) {
+  for (const h of hits) {
+    const el = h.foe ? foeEl(h.foe) : heroEl(h.hero);
+    if (h.warded) { sfx.nope(); popText(el, 'Turned aside', 'slow'); continue; }
+    if (h.hero) { const H = B.heroes.find((x) => x.id === h.hero); if (H && H.life <= 0 && !H.saidDown) { H.saidDown = true; bark(H.id, 'down', true); } }
+    sfx.hit(h.heavy);
+    popText(el, (h.heavy ? 'Heavy blow! ' : '') + '\u2212' + h.harm, h.heavy ? 'heavy' : '');
+    shake(el);
+    if (h.hero && navigator.vibrate) navigator.vibrate(25);
+  }
+}
+function banner(text, cls = '') {
+  const b = $('banner');
+  b.textContent = text; b.className = 'show ' + cls;
+  clearTimeout(banner.t); banner.t = setTimeout(() => { b.className = ''; }, 1200 / speed);
+}
+
+// ---------- animating the rules ----------
+async function animSwap(a, b2, back = false) {
+  const g = B.board.grid, A = g[a[0]][a[1]], Bg = g[b2[0]][b2[1]];
+  const va = visOf(A.id, a[0], a[1]), vb = visOf(Bg.id, b2[0], b2[1]);
+  sfx.swap();
+  await Promise.all([tween(va, { x: b2[1], y: b2[0] }, 170, ease.inout), tween(vb, { x: a[1], y: a[0] }, 170, ease.inout)]);
+  if (back) {
+    sfx.nope();
+    await Promise.all([tween(va, { x: a[1], y: a[0] }, 170, ease.inout), tween(vb, { x: b2[1], y: b2[0] }, 170, ease.inout)]);
+  }
+}
+function nudge(a, b2) {
+  // A Wither tile can't move: nothing swaps, the grey tile shakes where it is, and a word says why.
+  for (const [r, c] of [a, b2]) {
+    const g = B.board.grid[r][c];
+    if (g.t !== WITHER) continue;
+    const v = visOf(g.id, r, c); v.x = c; v.y = r;
+    tween(v, { x: c + 0.08 }, 50).then(() => tween(v, { x: c - 0.08 }, 80)).then(() => tween(v, { x: c }, 50)).then(() => { if (B && B.board.grid[r][c] === g) { v.x = c; v.y = r; } });
+    flashes.push({ r, c, col: '#b9b4aa', t0: now });
+  }
+  banner('Wither can\u2019t be moved', 'small');
+  sfx.nope();
+}
+
+function clearOut(list, n = 8) {
+  for (const x of list) {
+    const v = vis.get(x.id);
+    vis.delete(x.id);
+    if (x.keep) continue;
+    const d = { r: v ? v.y : x.r, c: v ? v.x : x.c, t: x.t, s: 1, a: 1 };
+    dying.push(d);
+    tween(d, { s: 1.3 }, 90).then(() => tween(d, { s: 0.2, a: 0 }, 160, ease.inq));
+    burst(x.r, x.c, x.t === Bd.UNKNOWN ? 5 : x.t, list.length > 24 ? 4 : n);
+  }
+}
+// New gems wait just above the well, out of sight, from the moment the old ones clear.
+function stage(spawns) { for (const s of spawns) vis.set(s.id, { x: s.c, y: s.from - 0.15, s: 1, a: 1, gem: true }); }
+// Put every gem's picture back on its own square, at full size, and drop leftovers. Run whenever the
+// board comes to rest, so a picture can never be left over another gem or leave a square looking empty.
+function resync() {
+  if (!B) return;
+  const live = new Set();
+  for (let i = tweens.length - 1; i >= 0; i--) { const tw = tweens[i]; if (tw.gem) { tweens.splice(i, 1); tw.done(); } }
+  B.board.grid.forEach((row, r) => row.forEach((g, c) => {
+    if (!g) return;
+    live.add(g.id);
+    const v = visOf(g.id, r, c); v.x = c; v.y = r; v.s = 1; v.a = 1;
+  }));
+  for (const id of [...vis.keys()]) if (!live.has(id)) vis.delete(id);
+  dying = [];
+}
+async function fall(falls, spawns) {
+  const jobs = [];
+  for (const f of falls) {
+    const v = visOf(f.id, f.from, f.c);
+    v.y = f.from; v.x = f.c;
+    jobs.push(tween(v, { y: f.to }, 120 + 105 * Math.sqrt(f.to - f.from), ease.inq).then(() => bounce(v)));
+  }
+  const cols = new Set();
+  for (const s of spawns) {
+    const v = vis.get(s.id) || { x: s.c, y: s.from - 0.15, s: 1, a: 1, gem: true };
+    v.x = s.c; v.y = s.from - 0.15; vis.set(s.id, v);
+    cols.add(s.c);
+    jobs.push(tween(v, { y: s.to }, 140 + 105 * Math.sqrt(s.to - s.from), ease.inq).then(() => bounce(v)));
+  }
+  for (const c of cols) { previewPop[c] = 0; tween(previewPop, { [c]: 1 }, 260, ease.back); }
+  await Promise.all(jobs);
+  if (jobs.length) sfx.land();
+  dying = [];
+}
+
+async function animStep(st, res, chain) {
+  const kinds = new Set(st.cleared.map((x) => x.t));
+  clearOut(st.cleared); stage(st.spawns);
+  for (const s of st.sparks) {
+    flashes.push({ r: s.r, c: s.c, col: '#fff2b0', t0: now });
+    const v = visOf(s.id, s.r, s.c); v.s = 0.3; tween(v, { s: 1 }, 280, ease.back);
+  }
+  for (const b of st.blasts) beams.push({ r: b.r, c: b.c, t0: now });
+  sfx.match(chain, [...kinds].find((k) => k >= 0 && k < 7) ?? 0);
+  if (st.blasts.length) sfx.blast(); else if (st.sparks.length) sfx.spark();
+  if (chain >= 2) chainText = { text: `Chain \u00d7${chain}`, t0: now };
+  if (B.turn === 'hero' || res.mana.length) {
+    for (const m of res.mana) { const src = st.cleared.find((x) => x.t === m.k); floater('+' + m.n, 'k' + m.k, src ? [src.r, src.c] : null, heroEl(m.hero)?.querySelector('.ring')); }
+    if (res.coin) { sfx.coin(); const src = st.cleared.find((x) => x.t === Bd.CROWN); floater('+' + res.coin, 'k6', src ? [src.r, src.c] : null, $('crowns')); }
+  }
+  for (const k of res.sped) popText(foeEl(k), 'Sooner!', 'soon');
+  await wait(240);
+  if (res.hits.length) await bladeFx(res.hits, B.turn === 'foe');
+  showHits(res.hits);
+  refresh();
+  await fall(st.falls, st.spawns);
+}
+function bounce(v) { const y = v.y; return tween(v, { y: y - 0.06 }, 60).then(() => tween(v, { y }, 70, ease.inq)); }
+
+async function settleBoard(at) {
+  let extra = false, chain = 0;
+  const wasChoked = Bt.choked(B);
+  for (let guard = 0; guard < 60; guard++) {
+    const st = Bd.step(B.board, chain === 0 ? at : null);
+    if (!st) break;
+    chain++;
+    if (st.extra) extra = true;
+    const res = Bt.applyStep(B, st);
+    if (res.half && !wasChoked && chain === 1) banner('The Wither chokes the board: half mana', 'small');
+    await animStep(st, res, chain);
+    if (B.over) break;
+  }
+  if (!B.over && !Bd.hasMove(B.board.grid)) await shuffleBoard();
+  resync();
+  return extra;
+}
+async function shuffleBoard(done = false) {
+  banner('No moves left: the gems are shaken up', 'small');
+  sfx.shuffle();
+  await wait(500);
+  const old = new Map(B.board.grid.flat().map((g) => [g.id, vis.get(g.id)]));
+  if (!done) Bd.reshuffle(B.board);
+  for (const id of [...vis.keys()]) if (!B.board.grid.some((row) => row.some((g) => g.id === id))) vis.delete(id);
+  const jobs = [];
+  B.board.grid.forEach((row, r) => row.forEach((g, c) => { const v = old.get(g.id) || visOf(g.id, r, c); vis.set(g.id, v); jobs.push(tween(v, { x: c, y: r }, 420, ease.inout)); }));
+  await Promise.all(jobs);
+}
+
+async function playerMove(a, b2) {
+  if (busy || !B || B.over || B.turn !== 'hero' || picking) return;
+  selected = null; closeAbilities();
+  const g = B.board.grid;
+  if (g[a[0]][a[1]].t === WITHER || g[b2[0]][b2[1]].t === WITHER) return nudge(a, b2);
+  if (!Bd.swapMatches(g, a, b2)) { busy = true; await animSwap(a, b2, true); busy = false; return; }
+  busy = true; idle(); refresh();
+  await animSwap(a, b2);
+  Bd.swapCells(g, a, b2);
+  const extra = await settleBoard([a, b2]);
+  await afterMove(extra);
+}
+
+async function afterMove(extra) {
+  const wasFoe = B.turn === 'foe';
+  const r = Bt.endMove(B, extra);
+  if (r) await showFoeActs(r);
+  setTurn();
+  if (B.over) return finish();
+  if (extra) { sfx.extra(); banner(wasFoe ? 'The foes go again' : 'Extra turn!'); await wait(450); }
+  if (B.turn === 'foe') return foeMove();
+  resync();
+  busy = false; refresh(); idle();
+}
+
+async function showFoeActs({ acts, spread, shuffled, healed = [] }) {
+  for (const act of acts) {
+    const f = B.foes.find((x) => x.key === act.foe), el = foeEl(act.foe);
+    el && el.classList.add('acting');
+    banner(`${f.short}: ${act.name}`, 'small');
+    await wait(300);
+    await foeMoveFx(f, act);
+    showHits(act.hits);
+    if (act.stole) { popText($('crowns'), `\u2212${act.stole} Crowns`, 'slow'); sfx.coin(); }
+    if (act.slip) popText(el, `Slipping away: ${act.slip} of ${f.move.escape || f.moves.find((m) => m.escape).escape}`, 'soon');
+    if (act.alarm) banner('The alarm!');
+    if (act.called) { buildCards(); refresh(); const ne = foeEl(act.called); if (ne) { ne.animate([{ transform: 'translateY(-30px) scale(0.6)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 420 / speed, easing: 'ease-out' }); popText(ne, 'Called to the line', 'soon'); } }
+    for (const c of act.laid) { flashes.push({ r: c.r, c: c.c, col: '#b9b4aa', t0: now }); burst(c.r, c.c, WITHER, 6); const v = visOf(c.id, c.r, c.c); v.s = 0.4; tween(v, { s: 1 }, 300, ease.back); }
+    if (act.laid.length) sfx.blast();
+    refresh();
+    await wait(520);
+    el && el.classList.remove('acting');
+  }
+  if (spread.length) {
+    for (const c of spread) { flashes.push({ r: c.r, c: c.c, col: '#8d8880', t0: now }); const v = visOf(c.id, c.r, c.c); v.s = 0.6; tween(v, { s: 1 }, 260, ease.back); }
+    sfx.shuffle();
+    await wait(320);
+  }
+  // The board was already shaken up by the rules: move each gem's picture to where it went.
+  if (healed.length) { for (const x of healed) { popText(heroEl(x.hero), '+' + x.heal, 'heal'); bloom('fx-heal', heroEl(x.hero), { size: 1.1, ms: 700, rise: 14 }); } refresh(); await wait(300); }
+  if (shuffled && !B.over) await shuffleBoard(true);
+  if (!B.over && !Bd.hasMove(B.board.grid)) await shuffleBoard();
+}
+
+async function foeMove() {
+  busy = true;
+  await wait(650);
+  if (paused) await new Promise((r) => (resumeWait = r));
+  if (!B || B.over) return;
+  const mv = Bt.chooseMove(B, 'foe');
+  if (!mv) { await shuffleBoard(); return afterMove(false); }
+  highlight = mv;
+  await wait(480);
+  highlight = null;
+  await animSwap(mv[0], mv[1]);
+  Bd.swapCells(B.board.grid, mv[0], mv[1]);
+  const extra = await settleBoard(mv);
+  await afterMove(extra);
+}
+
+async function useAbility(heroId, abilityId) {
+  if (busy || !B || B.turn !== 'hero' || B.over) return;
+  const h = B.heroes.find((x) => x.id === heroId), a = h.abilities.find((x) => x.id === abilityId);
+  if (!Bt.canCast(B, h, a)) return;
+  closeAbilities();
+  if (a.target === 'gem') {
+    picking = { hero: heroId, ability: abilityId };
+    $('pick').hidden = false;
+    $('picktext').textContent = 'Tap a gem: every gem of that colour becomes a Blade.';
+    setTurn();
+    return;
+  }
+  await runCast(heroId, abilityId, a.target === 'foe' ? B.foes.indexOf(Bt.targetFoe(B)) : null);
+}
+function cancelPick() { picking = null; $("pick").hidden = true; if (B) setTurn(); }
+async function runCast(heroId, abilityId, arg) {
+  busy = true; selected = null; idle();
+  const fx = Bt.cast(B, heroId, abilityId, arg);
+  if (!fx) { busy = false; return; }
+  const h = B.heroes.find((x) => x.id === heroId), a = h.abilities.find((x) => x.id === abilityId);
+  banner(a.name, 'small');
+  const hel = heroEl(heroId); hel && hel.classList.add('casting'); setTimeout(() => hel && hel.classList.remove('casting'), 700);
+  if (abilityId === 'emberstrike') sfx.ember(); else sfx.spark();
+  bark(h.id, abilityId);
+  await abilityFx(h, abilityId, fx);
+  showHits(fx.hits);
+  for (const d of fx.delayed) popText(foeEl(d.foe), `+${d.by} turn${d.by > 1 ? 's' : ''}`, 'slow');
+  for (const x of fx.heals || []) popText(heroEl(x.hero), '+' + x.heal, 'heal');
+  if (fx.coin) floater('+' + fx.coin, 'k6', null, $('crowns'));
+  for (const t of fx.turned) { flashes.push({ r: t.r, c: t.c, col: t.t === BLADE ? '#e8eef4' : '#ff9a40', t0: now }); burst(t.r, t.c, t.t, 5); const v = visOf(t.id, t.r, t.c); v.s = 0.5; tween(v, { s: 1 }, 300, ease.back); }
+  if (fx.removed) { clearOut(fx.removed.removed.map((x) => ({ ...x }))); stage(fx.removed.spawns); await wait(220); await fall(fx.removed.falls, fx.removed.spawns); }
+  refresh();
+  await wait(450);
+  if (!B.over && fx.settle) await settleBoard(null);
+  resync();
+  if (B.over) { setTurn(); return finish(); }
+  if (fx.quick) { busy = false; refresh(); idle(); return; }
+  await afterMove(false);
+}
+
+// ---------- input ----------
+let down = null;
+const cellAt = (e) => {
+  const r = canvas.getBoundingClientRect();
+  const x = e.clientX - r.left - padX, y = e.clientY - r.top - padTop;
+  const c = Math.floor(x / cell), rr = Math.floor(y / cell);
+  return Bd.inside(rr, c) ? [rr, c] : null;
+};
+canvas.addEventListener('pointerdown', (e) => {
+  unlock();
+  const at = cellAt(e);
+  if (!at || busy || !B || B.turn !== 'hero' || B.over) return;
+  if (picking) {
+    const t = B.board.grid[at[0]][at[1]].t;
+    if (t === WITHER || t === BLADE) { sfx.nope(); return; }
+    const p = picking; picking = null; $('pick').hidden = true; setTurn();
+    runCast(p.hero, p.ability, t);
+    return;
+  }
+  down = { at, x: e.clientX, y: e.clientY, moved: false };
+  canvas.setPointerCapture && canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener('pointermove', (e) => {
+  if (!down || down.moved) return;
+  const dx = e.clientX - down.x, dy = e.clientY - down.y;
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < cell * 0.32) return;
+  down.moved = true;
+  const [r, c] = down.at;
+  const to = Math.abs(dx) > Math.abs(dy) ? [r, c + Math.sign(dx)] : [r + Math.sign(dy), c];
+  if (Bd.inside(...to)) playerMove(down.at, to);
+});
+canvas.addEventListener('pointerup', () => {
+  if (!down) return;
+  const d = down; down = null;
+  if (d.moved) return;
+  if (selected && Bd.adjacent(selected, d.at)) return playerMove(selected, d.at);
+  if (selected && selected[0] === d.at[0] && selected[1] === d.at[1]) { selected = null; return; }
+  selected = d.at; sfx.pick(); closeAbilities();
+});
+canvas.addEventListener('pointercancel', () => { down = null; });
+function idle() {
+  hintMove = null;
+  if (!B || B.over || B.turn !== 'hero') return;
+  const moves = Bd.allMoves(B.board.grid);
+  hintMove = moves.length ? moves[Math.floor(moves.length / 2)] : null;
+  hintAt = now + 6000;
+}
+on('pickcancel', cancelPick);
+
+// ---------- screens ----------
+const overlay = $('overlay');
+function dialog(html, cls = '') {
+  closeAbilities();
+  overlay.innerHTML = `<div class="dlg ${cls}">${html}</div>`;
+  overlay.hidden = false;
+  return overlay.firstElementChild;
+}
+function closeDialog() { overlay.hidden = true; overlay.innerHTML = ''; }
+function btn(id, text, cls = 'primary') { return `<button id="${id}" class="${cls}">${text}</button>`; }
+function on(id, fn) { const el = $(id); if (el) el.addEventListener('click', () => { unlock(); fn(); }); }
+
+// ---------- the campaign: title, Ouldeon's tale, the map, the camp ----------
+const camp = () => S.camp;
+const seen = (key) => camp().seen.includes(key);
+const markSeen = (key) => { if (!seen(key)) { camp().seen.push(key); Save.save(S); } };
+const CH = C.CHAPTERS[0];
+const purse = () => `<div class="purse2"><span><img src="${gemIcon(6)}" alt="">${S.crowns}</span><span><img src="art/ic-iron.webp" alt="">${camp().iron} Iron</span>${camp().militia ? `<span><img src="art/fg-militia.webp" alt="">${camp().militia} militia</span>` : ''}</div>`;
+
+function title() {
+  B = null; vis.clear();
+  document.body.dataset.screen = 'title';
+  music(CALM);
+  const lv = S.settings.level;
+  const ch = C.currentChapter(camp()), CHN = C.CHAPTERS.indexOf(ch) + 1;
+  const won = ch.battles.filter((b) => camp().won[b.id]).length;
+  const started = Object.keys(camp().won).length > 0 || seen('c1:intro');
+  dialog(`
+    <div class="ttl">The Company<br>of the Oak</div>
+    <div class="sub">A tale from Wellon</div>
+    <p class="lede">Chapter ${CHN}, ${ch.name}. ${won ? `${won} of ${ch.battles.length} battles won.` : 'Ouldeon has a tale to tell.'}</p>
+    <div class="pills">${['gentle', 'steady', 'hard'].map((l) => `<button class="pill ${l === lv ? 'on' : ''}" data-lv="${l}">${cap(l)}</button>`).join('')}</div>
+    <div class="row">${btn('begin', started ? 'Carry on' : 'Begin the tale', 'primary gold')}</div>
+    <div class="row small">${btn('howto', 'How to play', 'ghost')}${btn('settings', 'Settings', 'ghost')}<a class="ghost book" href="${LIBRARY_URL}"><img src="art/ui-md-ledger.webp" alt="">Library</a></div>
+    <div class="ver">v${Bt.VERSION}</div>`, 'title');
+  overlay.querySelectorAll('.pill').forEach((p) => p.addEventListener('click', () => {
+    S.settings.level = p.dataset.lv; Save.save(S);
+    overlay.querySelectorAll('.pill').forEach((q) => q.classList.toggle('on', q === p));
+  }));
+  on('begin', () => map());
+  on('howto', () => howto(title));
+  on('settings', () => settings(title));
+}
+
+// Ouldeon tells a page at a time. The box is sized for the longest page, so nothing jumps.
+function tale(pages, key, then, heading = 'Ouldeon', track = OULDEON, voiceKeys = null) {
+  let i = 0;
+  music(track);
+  const longest = pages.reduce((a, b) => (b.length > a.length ? b : a), '');
+  dialog(`
+    <button class="close" id="x" aria-label="Skip"></button>
+    <div class="teller"><img src="art/pt-ouldeon.webp" alt=""><b>${heading}</b><img class="book" src="art/md-tale.webp" alt=""></div>
+    <div class="page"><p class="ghostp" aria-hidden="true">${longest}</p><p class="real" id="pg"></p></div>
+    <div class="dots">${pages.map((_, k) => `<i data-k="${k}"></i>`).join('')}</div>
+    <div class="row pinned">${btn('next', 'Go on', 'primary gold')}</div>`, 'tale');
+  const show = () => {
+    $('pg').textContent = pages[i];
+    overlay.querySelectorAll('.dots i').forEach((d, k) => d.classList.toggle('on', k === i));
+    $('next').textContent = i === pages.length - 1 ? 'Close the book' : 'Go on';
+    if (voiceKeys) speak(voiceKeys[i]);
+  };
+  const done = () => { hush(); if (key) markSeen(key); then(); };
+  show();
+  on('next', () => { sfx.pick(); if (i < pages.length - 1) { i++; show(); } else done(); });
+  on('x', done);
+}
+
+// Ouldeon opens each chapter the first time you reach it.
+function chapterTale(ch, then) { tale(ch.intro, ch.id + ':intro', then, 'Ouldeon', OULDEON, ch.intro.map((_, k) => `${ch.id}-intro-${k + 1}`)); }
+function chapterOutro(ch, then) { tale(ch.outro, ch.id + ':outro', then, 'Ouldeon', HORNS, ch.outro.map((_, k) => `${ch.id}-outro-${k + 1}`)); }
+let mapCh = null;
+function map(chArg = null) {
+  B = null; vis.clear();
+  const c = camp();
+  const ch = chArg || (mapCh && C.chapterOpen(c, mapCh) ? mapCh : C.currentChapter(c));
+  mapCh = ch;
+  if (!seen(ch.id + ':intro')) return chapterTale(ch, () => map(ch));
+  document.body.dataset.screen = 'map';
+  music(CALM);
+  const n = C.CHAPTERS.indexOf(ch), next = C.nextBattle(c, ch);
+  const prevCh = C.CHAPTERS[n - 1], nextCh = C.CHAPTERS[n + 1];
+  const nextOpen = nextCh && C.chapterOpen(c, nextCh);
+  const campAt = ch.camp || C.CAMP_AT;
+  const road = ch.battles.map((b, k) => {
+    const [x0, y0] = k ? ch.battles[k - 1].at : campAt, [x1, y1] = b.at;
+    const mx = (x0 + x1) / 2 + (k % 2 ? 6 : -6), my = (y0 + y1) / 2;
+    return `<path d="M${x0} ${y0} Q${mx} ${my} ${x1} ${y1}" class="${c.won[b.id] ? 'lit' : C.isOpen(c, b) ? 'open' : ''}"/>`;
+  }).join('');
+  const kindMark = (b) => (b.type === 'forgery' ? '<b class="kind">Forgery</b>' : b.type === 'heist' ? '<b class="kind">Heist</b>' : '');
+  const firstPic = (b) => (b.type === 'forgery' ? 'art/ab-orders.webp' : Bt.FOES[b.foes[b.boss ? 0 : 0]].pic);
+  dialog(`
+    <div class="mapbox tint-${ch.tint || 'none'}">
+      <img class="mapimg" src="${ch.map}" alt="">
+      <svg class="road" viewBox="0 0 100 100" preserveAspectRatio="none">${road}</svg>
+      <button class="node campnode" id="camp" style="left:${campAt[0]}%;top:${campAt[1]}%"><img src="art/md-camp.webp" alt=""><span>Camp</span></button>
+      ${ch.battles.map((b, k) => {
+        const open = C.isOpen(c, b), done = !!c.won[b.id];
+        return `<button class="node ${open ? 'open' : 'locked'} ${done ? 'done' : ''} ${b === next ? 'next' : ''} ${b.boss ? 'boss' : ''}" data-b="${b.id}" style="left:${b.at[0]}%;top:${b.at[1]}%" ${open ? '' : 'disabled'}>
+          <img src="${firstPic(b)}" alt=""><i>${done ? '\u2713' : k + 1}</i><span>${b.name}</span>${kindMark(b)}</button>`;
+      }).join('')}
+      <button class="close" id="x" aria-label="Title"></button>
+      <div class="maphead">${prevCh ? '<button class="chev" id="prevch" aria-label="Chapter before">\u2039</button>' : ''}<div><b>Chapter ${n + 1}</b><span>${ch.name}</span></div>${nextOpen ? '<button class="chev" id="nextch" aria-label="Next chapter">\u203a</button>' : ''}</div>
+      ${purse()}
+    </div>
+    <div class="row pinned">${next ? btn('go', `Next: ${next.name}`, 'primary gold') : nextOpen ? btn('gonext', `On to chapter ${n + 2}`, 'primary gold') : btn('outro', 'Ouldeon\u2019s ending', 'primary gold')}${btn('camp2', 'Camp', 'ghost')}</div>`, 'map');
+  overlay.querySelectorAll('.node[data-b]').forEach((nd) => nd.addEventListener('click', () => { unlock(); sfx.pick(); intro(C.battleById(nd.dataset.b)); }));
+  on('go', () => intro(next));
+  on('gonext', () => map(nextCh));
+  on('prevch', () => { sfx.pick(); map(prevCh); });
+  on('nextch', () => { sfx.pick(); map(nextCh); });
+  on('outro', () => chapterOutro(ch, () => map(ch)));
+  on('camp', () => campScreen());
+  on('camp2', () => campScreen());
+  on('x', title);
+}
+
+function heroChip(id, extra = '') { const H = Bt.HEROES[id]; return `<span class="hchip ${extra}"><img src="${H.pic}" alt="">${H.short}</span>`; }
+
+// How many freed folk go with the company: one if the camp has one, unless the player picks fewer.
+let pendingMilitia = 1;
+function intro(b) {
+  const c = camp(), party = C.partyFor(c, b);
+  dialog(`
+    <button class="close" id="x" aria-label="Back to the map"></button>
+    <div class="h">${b.name}</div>
+    ${b.goal ? `<div class="goalline">${goalTiles(b.goal.need, null)}<span class="gmoves">${b.goal.moves} moves</span></div>` : ''}
+    ${b.heist ? `<div class="goalline"><span class="gtile"><span class="lockicon"></span><b>${b.heist.locks}</b> locks to pick</span></div>` : ''}
+    ${(b.foes || []).length ? `<div class="foeline">${b.foes.map((id) => { const d = Bt.FOES[id]; return `<div class="fi"><img class="bigpic" src="${d.pic}" alt=""><b>${d.short}</b><span>${(d.moves || [d.move]).map((m) => `${m.name}: ${m.text}`).join('; then ')}, every ${d.move.every} turns</span></div>`; }).join('')}</div>` : ''}
+    <p class="said"><img src="art/pt-ouldeon.webp" alt="">${b.intro}</p>
+    <div class="partyline"><span class="lbl">Front to back</span>${party.map((id) => heroChip(id)).join('')}</div>
+    ${c.militia > 0 ? `<div class="militia"><img src="art/fg-militia.webp" alt=""><span><b>Militia</b> ${c.militia} freed ${c.militia > 1 ? 'folk wait' : 'person waits'} at the camp. One can come along: 1 more Armor for every hero this battle.</span><span class="step"><button class="ghost small" id="mminus" aria-label="Fewer">\u2212</button><b id="mnum">${Math.min(pendingMilitia, c.militia)}</b><button class="ghost small" id="mplus" aria-label="More">+</button></span></div>` : ''}
+    <div class="row pinned">${btn('fight', c.won[b.id] ? 'Fight again' : 'Fight', 'primary gold')}${btn('tocamp', 'Camp first', 'ghost')}</div>`, 'intro');
+  speak(b.id + '-intro');
+  const setM = (d) => { pendingMilitia = Math.max(0, Math.min(C.MILITIA_PER_BATTLE, c.militia, Math.min(pendingMilitia, c.militia) + d)); $('mnum').textContent = pendingMilitia; sfx.pick(); };
+  on('mminus', () => setM(-1));
+  on('mplus', () => setM(1));
+  on('fight', () => { hush(); start(b); });
+  on('tocamp', () => { hush(); campScreen(() => intro(b)); });
+  on('x', () => map());
+}
+// A forgery's list: each gem it needs, with how many so far.
+function goalTiles(need, got) {
+  return Object.entries(need).map(([k, n]) => `<span class="gtile" data-k="${k}"><img src="${gemIcon(+k)}" alt="${KIND_NAMES[+k]}"><b>${got ? `${got[k]}/${n}` : n}</b></span>`).join('');
+}
+
+function start(b, seed = null) {
+  closeDialog(); cancelPick();
+  battleNo++;
+  const sd = seed ?? (params.has('seed') ? Number(params.get('seed')) + battleNo - 1 : (Date.now() ^ (battleNo * 2654435761)) >>> 0);
+  const militia = C.takeMilitia(camp(), pendingMilitia);
+  if (militia) Save.save(S);
+  B = Bt.newBattle({ seed: sd, fight: b, party: C.partyFor(camp(), b), level: S.settings.level, stats: (id) => C.heroStats(id, camp()), memory: camp().memory, militia });
+  vis.clear(); dying = []; parts = []; beams = []; flashes = [];
+  document.body.dataset.screen = 'battle';
+  document.body.dataset.party = B.heroes.length;
+  buildCards(); setTurn(); layout();
+  music(b.boss ? BOSS : BATTLE);
+  busy = true;
+  const jobs = [];
+  B.board.grid.forEach((row, r) => row.forEach((g, c) => {
+    const v = { x: c, y: r - SIZE - 1, s: 1, a: 1, gem: true };
+    vis.set(g.id, v);
+    jobs.push(wait(c * 35 + (SIZE - r) * 18).then(() => tween(v, { y: r }, 380, ease.inq)).then(() => bounce(v)));
+  }));
+  Promise.all(jobs).then(() => { resync(); busy = false; banner(b.boss ? b.name : militia ? `Militia: +${militia} Armor` : 'Your move'); idle(); refresh(); });
+}
+
+function rewardLine(g) {
+  if (g.kind === 'iron') return `<span class="rw"><img src="art/ic-iron.webp" alt="">+${g.n} Iron</span>`;
+  if (g.kind === 'charm') return `<span class="rw"><img src="${charmIcon(g.id)}" alt="">${C.CHARMS[g.id].name}</span>`;
+  if (g.kind === 'keepsake') return `<span class="rw"><img src="${keepsakeIcon(g.id)}" alt="">${C.KEEPSAKES[g.id].name}</span>`;
+  if (g.kind === 'militia') return `<span class="rw"><img src="art/fg-militia.webp" alt="">+${g.n} militia</span>`;
+  if (g.kind === 'hero') return `<span class="rw"><img src="${Bt.HEROES[g.id].pic}" alt="">${Bt.HEROES[g.id].short} joins</span>`;
+  return '';
+}
+
+function finish() {
+  busy = true; closeAbilities(); cancelPick();
+  const won = B.over === 'won', b = B.battle, c = camp();
+  const first = won && !c.won[b.id];
+  let got = [];
+  if (won) { sfx.won(); S.wins++; S.crowns += B.crowns; got = C.award(c, b); if (b.boss) music(HORNS); const l = Bt.front(B.heroes); if (l) setTimeout(() => bark(l.id, 'won', true), 700); }
+  else { sfx.lost(); S.losses++; }
+  const asides = C.afterBattle(c, { sung: B.sung, freed: B.freed });
+  Save.save(S);
+  const standing = B.heroes.filter(Bt.alive).length;
+  const after = () => {
+    // The story goes on after a first win; the chapter's end comes after the boss.
+    const ch = C.chapterOf(b);
+    // Ouldeon's word about Simonus's Memory comes first, once for each mark it passes.
+    if (asides.length) { const a = asides[asides.length - 1]; asides.slice(0, -1).forEach((x) => markSeen('mem:' + x.at)); asides.length = 0; return tale([a.text], 'mem:' + a.at, after, 'Ouldeon', OULDEON, ['mem-' + a.at]); }
+    if (first && b.after) return tale([b.after], b.id + ':after', () => map(), 'Ouldeon', b.joins ? THEME[b.joins] : OULDEON, [b.id + '-after']);
+    if (first && b.boss) return chapterOutro(ch, () => map());
+    map();
+  };
+  setTimeout(() => {
+    dialog(`
+      ${won ? '<img class="laurel" src="art/rw-laurel.webp" alt="">' : ''}<div class="h big">${won ? 'Victory' : 'Fallen back'}</div>
+      <p>${won ? (b.won || (b.type === 'forgery' ? 'Every line in its place. Nobody will ever know.' : b.type === 'heist' ? 'The last lock clicks open, and nobody heard a thing.' : 'The foes are beaten, and the road goes on.'))
+        : B.lostWhy === 'alarm' ? 'A bell, then shouting. The company is over the rooftops before the guards reach the stairs, empty-handed.'
+        : B.lostWhy === 'escaped' ? 'Lord Breck is out of the window and gone. He will be counting somewhere else tonight.'
+        : B.lostWhy === 'moves' ? 'The ink dried before the work was done. Try it again with a fresh page.'
+        : 'The company falls back to the camp to mend. Nothing is lost but the time.'}</p>
+      <div class="facts"><span>Moves <b>${B.turns}</b></span>${B.freed ? `<span>Freed <b>${B.freed}</b></span>` : ''}${won ? `<span>Crowns <b>+${B.crowns}</b></span>` : ''}<span>Standing <b>${standing} of ${B.heroes.length}</b></span></div>
+      ${B.freed ? (got.push({ kind: 'militia', n: B.freed }), '') : ''}${got.length ? `<div class="rewards"><img class="chest" src="art/rw-chest.webp" alt="">${got.map(rewardLine).join('')}</div>` : ''}
+      <div class="row pinned">${won ? btn('on', 'Go on', 'primary gold') : btn('again', 'Try again', 'primary gold')}${won ? '' : btn('camp', 'Camp', 'ghost')}${btn('replay', 'Same board again', 'ghost')}</div>
+      <div class="row small">${btn('tomap', 'Map', 'ghost')}</div>`, 'end ' + (won ? 'won' : 'lost'));
+    const seed = B.seed;
+    on('on', after);
+    on('again', () => start(b));
+    on('camp', () => campScreen(() => intro(b)));
+    on('replay', () => start(b, seed));
+    on('tomap', won ? after : () => map());
+  }, 900);
+}
+
+// ---------- the camp: each hero's sheet, and Erwin's forge ----------
+// Eric's painted gear (art kit sheets coo-02 and coo-06).
+// Simonus has no painted gear yet (art prompt 11): his figure stands in.
+const WEAPON_ICON = { erwin: 'art/wp-erwin.webp', gideon: 'art/wp-gideon.webp', pike: 'art/wp-pike.webp', fox: 'art/wp-fox.webp', simonus: 'art/fg-simonus.webp' };
+const armorIcon = (id, t) => (id === 'simonus' ? 'art/fg-simonus.webp' : `art/ar-${id}-${t}.webp`);
+const ARMOR_ICON = new Proxy({}, { get: (_, id) => armorIcon(id, camp().gear[id] ? camp().gear[id].armor : 0) });
+function charmIcon(id) { return `art/ch-${id}.webp`; }
+function keepsakeIcon(id) { return `art/ks-${id}.webp`; }
+const coin = (c) => `<img src="${gemIcon(6)}" alt="Crowns">${c.crowns}<img src="art/ic-iron.webp" alt="Iron">${c.iron}`;
+function gearLine(slot, id, t) {
+  if (slot === 'weapon') return t ? `+${C.WEAPON_ATTACK[t]} Attack` : 'Their own';
+  const b = C.ARMOR_BONUS[t];
+  return t ? `+${b.armor} Armor, +${b.life} Life` : 'Their own';
+}
+let campTab = 'company', campHero = 'erwin', choosing = null;
+function campScreen(back = map, theme = false) {
+  document.body.dataset.screen = 'camp';
+  music(theme && THEME[campHero] ? THEME[campHero] : CALM);
+  const c = camp();
+  if (!c.joined.includes(campHero)) campHero = 'erwin';
+  const H = (id) => Bt.HEROES[id];
+  const line = c.order.filter((id) => c.joined.includes(id));
+  const lpos = line.indexOf(campHero);
+  const again = (th = theme) => campScreen(back, th);
+
+  // Erwin's forge: every hero, a weapon and armor each.
+  const forgeBtn = (id, slot) => {
+    const t = c.gear[id][slot], cost = C.forgeCost(c, id, slot), can = C.canForge(c, S.crowns, id, slot);
+    const names = slot === 'weapon' ? C.WEAPONS[id] : C.ARMORS[id];
+    return `<div class="fslot"><img src="${(slot === 'weapon' ? WEAPON_ICON : ARMOR_ICON)[id]}" alt=""><div class="fsl"><b>${names[t]}</b>${cost ? `<span>Next: ${names[t + 1]}, ${gearLine(slot, id, t + 1)}</span>` : '<span>The best for now</span>'}</div>
+      ${cost ? `<button class="forge ${can ? 'primary gold' : 'ghost'}" data-h="${id}" data-s="${slot}" ${can ? '' : 'disabled'}>${coin(cost)}</button>` : ''}</div>`;
+  };
+  const forgeTab = `<p class="note">Erwin forges with Crowns from the board and Iron won on the road. Better metal comes in later chapters.</p>
+    <div class="frows">${line.map((id) => `<div class="frow2"><img class="fp" src="${H(id).pic}" alt=""><div class="fcol2">${forgeBtn(id, 'weapon')}${forgeBtn(id, 'armor')}</div></div>`).join('')}</div>`;
+
+  // The hero's sheet.
+  const st = C.heroStats(campHero, c), g = c.gear[campHero], h = H(campHero);
+  const plus = (n, base) => (n > base ? `<i>+${n - base}</i>` : '');
+  const ownerOf = (slot, x) => Object.keys(c.gear).find((id) => c.gear[id][slot] === x);
+  const slotCard = (slot, label, icon, name, effect, action) => `<div class="slotcard ${slot}"><span class="sl">${label}</span><div class="sc"><img src="${icon}" alt=""><div><b>${name}</b><span>${effect}</span></div></div>${action}</div>`;
+  const wT = g.weapon, aT = g.armor;
+  const forgeSmall = (slot) => { const cost = C.forgeCost(c, campHero, slot), can = C.canForge(c, S.crowns, campHero, slot); return cost ? `<button class="forge small ${can ? 'primary gold' : 'ghost'}" data-h="${campHero}" data-s="${slot}" ${can ? '' : 'disabled'}>Forge ${coin(cost)}</button>` : ''; };
+  const slots = choosing ? `<div class="chooser"><span class="sl">Choose a ${choosing}</span><div class="gchips">${(choosing === 'charm' ? c.charms : c.keepsakes).map((x) => {
+      const own = ownerOf(choosing, x), item = choosing === 'charm' ? C.CHARMS[x] : C.KEEPSAKES[x];
+      return `<button class="gchip ${g[choosing] === x ? 'on' : ''}" data-slot="${choosing}" data-x="${x}"><img src="${choosing === 'charm' ? charmIcon(x) : keepsakeIcon(x)}" alt=""><b>${item.name}</b>${own && own !== campHero ? `<i>${H(own).short}</i>` : ''}</button>`;
+    }).join('')}${g[choosing] ? `<button class="gchip" data-slot="${choosing}" data-x="">Take it off</button>` : ''}</div><button class="ghost" id="chdone">Done</button></div>`
+    : `<div class="slots">
+      ${slotCard('weapon', 'Weapon', WEAPON_ICON[campHero], C.WEAPONS[campHero][wT], gearLine('weapon', campHero, wT), forgeSmall('weapon'))}
+      ${slotCard('armor', 'Armor', ARMOR_ICON[campHero], C.ARMORS[campHero][aT], gearLine('armor', campHero, aT), forgeSmall('armor'))}
+      ${slotCard('charm', 'Charm', g.charm ? charmIcon(g.charm) : 'art/ch-oak.webp', g.charm ? C.CHARMS[g.charm].name : 'None', g.charm ? C.CHARMS[g.charm].text : c.charms.length ? 'Tap to choose' : 'Found on the road', c.charms.length ? `<button class="ghost small" data-choose="charm">Choose</button>` : '')}
+      ${slotCard('keepsake', 'Keepsake', g.keepsake ? keepsakeIcon(g.keepsake) : 'art/ks-dove.webp', g.keepsake ? C.KEEPSAKES[g.keepsake].name : 'None', g.keepsake ? C.KEEPSAKES[g.keepsake].text : c.keepsakes.length ? 'Tap to choose' : 'Given by the story', c.keepsakes.length ? `<button class="ghost small" data-choose="keepsake">Choose</button>` : '')}
+    </div>`;
+  const sheet = `<div class="sheetgrid"><div class="sgl">
+    <div class="pickers">${line.map((id) => `<button class="hpick ${id === campHero ? 'on' : ''}" data-h="${id}"><img src="${H(id).pic}" alt=""><span>${H(id).short}</span></button>`).join('')}</div>
+    <div class="sheethead"><img class="big" src="${h.pic}" alt=""><div><b class="hn">${h.name}</b><span class="role">${h.role}</span><span class="hcols">${h.colours.map((k) => `<img src="${gemIcon(k)}" alt="${KIND_NAMES[k]}">`).join('')} mana</span></div>
+      <div class="inline"><span>${lpos >= 4 ? 'Resting' : 'In line'}</span><b>${lpos + 1} of ${line.length}</b><span class="arrows"><button class="ghost small" id="fwd" aria-label="Move forward">\u25b2</button><button class="ghost small" id="bwd" aria-label="Move back">\u25bc</button></span></div></div>
+    <p class="note leadnote">${lpos >= 4 ? `Four fight; ${h.short} rests at the camp. Move ${h.short} up to fight.` : lpos === 0 ? `${h.short} leads: the Blades strike with ${h.short}\u2019s Attack, and foes\u2019 Blades hit ${h.short} first.` : `${line[0] ? H(line[0]).short : ''} leads the line. Move ${h.short} up to lead.`}</p>
+    <div class="stats4"><span>Life<b>${st.life}${plus(st.life, h.life)}</b></span><span>Armor<b>${st.armor}${plus(st.armor, h.armor)}</b></span><span>Attack<b>${st.attack}${plus(st.attack, h.attack)}</b></span><span>Magic<b>${st.magic}${plus(st.magic, 0)}</b></span></div>
+    ${campHero === 'simonus' ? `<div class="memrow"><span>Memory</span><span class="memo big"><i style="width:${(100 * c.memory) / Bt.MEMORY_MAX}%"></i></span><b>${c.memory} of ${Bt.MEMORY_MAX}</b></div>` : ''}
+    <div class="abils">${h.abilities.map((a) => `<span class="ab"><img src="${a.icon}" alt=""><b>${a.name}</b><i>${a.cost}</i></span>`).join('')}</div>
+    </div><div class="sgr">${slots}</div></div>`;
+  dialog(`
+    <button class="close" id="x" aria-label="Back"></button>
+    <div class="h">The camp</div>
+    ${purse()}
+    <div class="tabs"><button class="tab ${campTab === 'company' ? 'on' : ''}" data-t="company"><img src="art/md-company.webp" alt="">The company</button><button class="tab ${campTab === 'forge' ? 'on' : ''}" data-t="forge"><img src="art/md-forge.webp" alt="">Erwin\u2019s forge</button></div>
+    <div class="tabbody">${campTab === 'forge' ? forgeTab : sheet}</div>
+    <div class="row pinned">${btn('done', 'Back to the road', 'primary gold')}</div>`, 'camp');
+  overlay.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => { sfx.pick(); campTab = t.dataset.t; choosing = null; again(); }));
+  overlay.querySelectorAll('.forge').forEach((f) => f.addEventListener('click', () => {
+    const spent = C.forge(c, S.crowns, f.dataset.h, f.dataset.s);
+    if (!spent) return;
+    S.crowns -= spent; Save.save(S); sfx.ember(); again();
+  }));
+  overlay.querySelectorAll('.hpick').forEach((x) => x.addEventListener('click', () => { sfx.pick(); campHero = x.dataset.h; choosing = null; again(true); }));
+  overlay.querySelectorAll('[data-choose]').forEach((x) => x.addEventListener('click', () => { sfx.pick(); choosing = x.dataset.choose; again(); }));
+  overlay.querySelectorAll('.slotcard.charm, .slotcard.keepsake').forEach((x) => x.addEventListener('click', (e) => { if (e.target.closest('button')) return; const k = x.classList.contains('charm') ? 'charm' : 'keepsake'; if ((k === 'charm' ? c.charms : c.keepsakes).length) { sfx.pick(); choosing = k; again(); } }));
+  overlay.querySelectorAll('.gchip[data-slot]').forEach((x) => x.addEventListener('click', () => {
+    C.wear(c, campHero, x.dataset.slot, x.dataset.x || null);
+    Save.save(S); sfx.pick(); choosing = null; again();
+  }));
+  on('chdone', () => { choosing = null; again(); });
+  // Swap places with the next hero in the line, in front or behind.
+  const moveIn = (d) => {
+    const other = line[lpos + d]; if (!other) return;
+    const i = c.order.indexOf(campHero), j = c.order.indexOf(other);
+    [c.order[i], c.order[j]] = [c.order[j], c.order[i]];
+    Save.save(S); sfx.pick(); again();
+  };
+  if ($('fwd')) { $('fwd').disabled = lpos === 0; $('bwd').disabled = lpos === line.length - 1; }
+  on('fwd', () => moveIn(-1));
+  on('bwd', () => moveIn(1));
+  on('done', () => { choosing = null; back(); });
+  on('x', () => { choosing = null; back(); });
+}
+
+let paused = false, resumeWait = null;
+function pause() {
+  if (!B || B.over) return settings(() => closeDialog());
+  paused = true; pauseMusic(true);
+  dialog(`
+    <button class="close" id="x" aria-label="Close"></button>
+    <div class="h">Paused</div>
+    <div class="col">${btn('resume', 'Resume', 'primary gold')}${btn('restart', 'Start this fight again', 'ghost')}${btn('howto', 'How to play', 'ghost')}${btn('settings', 'Settings', 'ghost')}${btn('home', 'Leave for the map', 'ghost')}<a class="ghost book" href="${LIBRARY_URL}"><img src="art/ui-md-ledger.webp" alt="">Library</a></div>`, 'pause');
+  const resume = () => { paused = false; pauseMusic(false); closeDialog(); if (resumeWait) { const r = resumeWait; resumeWait = null; r(); } };
+  on('x', resume); on('resume', resume);
+  on('restart', () => { paused = false; pauseMusic(false); start(B.battle, B.seed); });
+  on('howto', () => howto(pause));
+  on('settings', () => settings(pause));
+  on('home', () => { paused = false; pauseMusic(false); map(); });
+}
+
+function howto(back) {
+  dialog(`
+    <button class="close" id="x" aria-label="Close"></button>
+    <div class="h">How to play</div>
+    <ul class="how">
+      <li><img src="${gemIcon(0)}" alt="">Swap two touching gems to make a line of three or more. Drag, or tap one and then the other.</li>
+      <li><img src="${gemIcon(5)}" alt="">Blades strike the front foe with your front hero\u2019s Attack. Five in a line is a heavy blow.</li>
+      <li><img src="${gemIcon(3)}" alt="">Each hero fills from two colours. Tap a hero to see and use their two abilities. Quick ones keep your turn.</li>
+      <li><img src="${gemIcon(7)}" alt="">Wither tiles can\u2019t move. Match beside one to clear it. They spread each foe turn, and a third of the board grey halves your mana.</li>
+      <li><span class="xt">!</span>Each foe shows its next move and how many turns until it lands. Tap a foe to see what that move will do and to make it your target.</li>
+      <li><span class="xt">+1</span>A line of four, or an L or T, gives another turn. A line of five leaves a Spark that clears its row and column.</li>
+      <li><span class="xt">\u2193</span>The row above the board falls next. The foes see that row and nothing more.</li>
+      <li><img src="art/pt-simonus.webp" alt="">From chapter 5, with Simonus standing, the taken you beat are freed, not felled, and come to the camp as militia. His Song frees them sooner, at a cost to him that only you can see.</li>
+      <li><img src="art/camp-forge.webp" alt="">Between battles, the camp: Erwin forges better weapons from Crowns and Iron, and each hero can wear one charm and one keepsake. Who stands in front takes the Blades\u2019 blows.</li>
+    </ul>`, 'howto');
+  on('x', back);
+}
+
+// Playing it as an app: Chrome and Edge offer an install button; on iPhone and iPad it's Safari's
+// Share menu. Once installed, the game opens full screen, with no browser bars.
+let installEvt = null;
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; });
+const standalone = () => matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone === true;
+function installRow() {
+  if (standalone()) return '';
+  const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (installEvt) return `<div class="h2">Play it as an app</div><div class="row">${btn('install', 'Install the game', 'ghost')}</div>`;
+  if (ios) return `<div class="h2">Play it as an app</div><p class="note">In Safari, tap Share, then Add to Home Screen. It opens full screen and plays offline.</p>`;
+  return '';
+}
+function settings(back) {
+  const st = S.settings;
+  dialog(`
+    <button class="close" id="x" aria-label="Close"></button>
+    <div class="h">Settings</div>
+    <div class="col">
+      <label class="tog"><input type="checkbox" id="sfx" ${st.fx ? 'checked' : ''}> Sound effects</label>
+      <label class="tog"><input type="checkbox" id="mus" ${st.music ? 'checked' : ''}> Music</label>
+      <label class="tog"><input type="checkbox" id="voi" ${st.voice ? 'checked' : ''}> Voices</label>
+    </div>
+    ${installRow()}
+    <div class="h2">Move your progress to another device</div>
+    <p class="note">Export saves a file with your progress. On the other device, open the game and import that file.</p>
+    <div class="row">${btn('export', 'Export progress', 'ghost')}${btn('import', 'Import progress', 'ghost')}</div>
+    <input type="file" id="file" accept=".json,application/json" hidden>
+    <details class="astext"><summary>Use text instead of a file</summary>
+      <textarea id="savetext" rows="3" spellcheck="false" placeholder="Paste progress text here"></textarea>
+      <div class="row">${btn('copytext', 'Copy my progress', 'ghost')}${btn('loadtext', 'Load pasted text', 'ghost')}</div>
+    </details>
+    <p class="note" id="iomsg"></p>`, 'settings');
+  on('x', back);
+  $('sfx').addEventListener('change', (e) => { st.fx = e.target.checked; setFx(st.fx); Save.save(S); });
+  $('mus').addEventListener('change', (e) => { st.music = e.target.checked; setMusicOn(st.music); Save.save(S); });
+  $('voi').addEventListener('change', (e) => { st.voice = e.target.checked; setVoiceOn(st.voice); Save.save(S); });
+  on('export', exportSave);
+  on('install', async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice.catch(() => {}); installEvt = null; settings(back); });
+  on('copytext', async () => {
+    const text = Save.exportText(S, Bt.VERSION);
+    $('savetext').value = text;
+    try { await navigator.clipboard.writeText(text); $('iomsg').textContent = 'Copied. Paste it into the game on the other device.'; }
+    catch { $('savetext').select(); $('iomsg').textContent = 'Select the text above and copy it.'; }
+  });
+  on('loadtext', () => {
+    const r = Save.importText($('savetext').value.trim());
+    if (!r.ok) { $('iomsg').textContent = r.error; return; }
+    confirmImport(r, () => settings(back));
+  });
+  on('import', () => $('file').click());
+  $('file').addEventListener('change', async (e) => {
+    const f = e.target.files && e.target.files[0];
+    if (!f) return;
+    const r = Save.importText(await f.text());
+    if (!r.ok) { $('iomsg').textContent = r.error; return; }
+    confirmImport(r, () => settings(back));
+  });
+}
+
+async function exportSave() {
+  const text = Save.exportText(S, Bt.VERSION);
+  const name = 'company-of-the-oak-save.json';
+  const file = typeof File === 'function' ? new File([text], name, { type: 'application/json' }) : null;
+  if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: 'The Company of the Oak progress' }); $('iomsg').textContent = 'Progress exported.'; return; }
+    catch (e) { if (e && e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  a.download = name; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  $('iomsg').textContent = 'Progress exported as ' + name + '.';
+}
+
+function describe(d) { const w = C.CHAPTERS[0].battles.filter((b) => d.camp && d.camp.won[b.id]).length; return `chapter 1, ${w} of ${C.CHAPTERS[0].battles.length} battles won, ${d.crowns} Crowns, ${d.camp ? d.camp.iron : 0} Iron, ${d.camp ? d.camp.joined.length : 2} heroes`; }
+function confirmImport(r, back) {
+  const when = r.savedAt ? new Date(r.savedAt).toLocaleString() : 'an unknown time';
+  dialog(`
+    <button class="close" id="x" aria-label="Close"></button>
+    <div class="h">Replace this device\u2019s progress?</div>
+    <div class="cmp"><div><b>On this device</b><span>${cap(describe(S))}</span></div><div><b>In the file</b><span>${cap(describe(r.data))}</span><em>Saved ${when}</em></div></div>
+    <p class="note">The progress on this device will be replaced and can\u2019t be brought back.</p>
+    <div class="row">${btn('yes', 'Replace it', 'primary gold')}${btn('no', 'Keep mine', 'ghost')}</div>`, 'confirm');
+  on('x', back); on('no', back);
+  on('yes', () => { S = r.data; Save.save(S); setFx(S.settings.fx); setMusicOn(S.settings.music); setVoiceOn(S.settings.voice); speed = S.settings.speed; setSpeedLabel(); title(); });
+}
+
+// ---------- controls ----------
+const SPEEDS = [0.5, 1, 2, 3];
+function setSpeedLabel() { $('spd').textContent = speed + '\u00d7'; }
+function stepSpeed(d) {
+  const i = Math.max(0, Math.min(SPEEDS.length - 1, SPEEDS.indexOf(speed) + d));
+  speed = SPEEDS[i]; S.settings.speed = speed; Save.save(S); setSpeedLabel();
+}
+on('pausebtn', pause);
+on('slower', () => stepSpeed(-1));
+on('faster', () => stepSpeed(1));
+setSpeedLabel();
+document.addEventListener('visibilitychange', () => { if (document.hidden && B && !B.over && !paused) pause(); });
+document.addEventListener('pointerdown', (e) => { if ((abilFor || foeFor) && !e.target.closest('#abil') && !e.target.closest('.hcard') && !e.target.closest('.fcard')) closeAbilities(); });
+
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+if (params.has('debug')) window.__coo = { get B() { return B; }, Bd, Bt, C, get S() { return S; }, start, title, map, campScreen, intro, finish, refresh, showFoeActs, resync, vis, get busy() { return busy; },
+  debugHoles: () => { const out = { nulls: 0, novis: 0, off: [] }; B.board.grid.forEach((row, r) => row.forEach((g, c) => { if (!g) { out.nulls++; return; } const v = vis.get(g.id); if (!v) out.novis++; else if (Math.abs(v.x - c) > 0.01 || Math.abs(v.y - r) > 0.01 || v.a < 0.99 || v.s < 0.9) out.off.push([r, c, +v.x.toFixed(2), +v.y.toFixed(2), +v.a.toFixed(2), +v.s.toFixed(2)]); })); const seen = new Map(); B.board.grid.flat().forEach((g) => { const v = g && vis.get(g.id); if (!v) return; const k = Math.round(v.x) + ',' + Math.round(v.y); seen.set(k, (seen.get(k) || 0) + 1); }); out.stacked = [...seen].filter(([, n]) => n > 1).map(([k]) => k); out.dying = dying.length; out.extraVis = vis.size - 64; return out; } };
+
+(async () => {
+  try { await Promise.race([Promise.all([document.fonts.load('40px Fell'), document.fonts.load('20px Lilita')]), new Promise((r) => setTimeout(r, 1500))]); } catch { /* fonts are a nicety */ }
+  layout();
+  requestAnimationFrame(frame);
+  $('boot').remove();
+  title();
+})();

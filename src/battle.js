@@ -1,0 +1,460 @@
+// The Company of the Oak: a battle's rules, apart from drawing. Milestone 2: a party of four heroes
+// against up to three foes. Every name, number and line here is Claude's draft for Eric to change.
+import { SIZE, EMBER, OAK, TIDE, LANTERN, SHADE, BLADE, CROWN, WITHER, COLOURS, newBoard, step, allMoves, swapCells, swapMatches, reshuffle, hasMove, lookahead, rng, removeCells, spreadWither, layWither, layLocks, witherCount } from './board.js';
+
+export const VERSION = '0.7.0';
+export const MANA_MAX = 16;
+// Once a third of the board is grey, every colour match gives half the mana.
+export const CHOKE = Math.ceil((SIZE * SIZE) / 3);
+
+// ---------- the heroes ----------
+// Stats are plain labels (the RPG plan's rule). Erwin is much the strongest (Eric's rule from Defend the Realm).
+export const HEROES = {
+  erwin: { id: 'erwin', role: 'Blacksmith of Dove\u2019s Landing', name: 'Erwin Teluron', short: 'Erwin', pic: 'art/pt-erwin.webp', life: 110, attack: 9, armor: 2, colours: [EMBER, OAK],
+    abilities: [
+      { id: 'emberstrike', name: 'Ember Strike', cost: 10, target: 'foe', icon: 'art/ab-emberstrike.webp', text: 'Strike your target for twice Erwin\u2019s Attack, and every Blade on the board turns to Ember.' },
+      { id: 'holdline', name: 'Hold the Line', cost: 12, icon: 'art/ab-holdline.webp', text: 'For three foe turns, Erwin takes every blow meant for the company, with 3 more Armor.' },
+    ] },
+  gideon: { id: 'gideon', role: 'The last of the forestmen', name: 'Gideon Castell', short: 'Gideon', pic: 'art/pt-gideon.webp', life: 80, attack: 7, armor: 1, colours: [OAK, LANTERN],
+    abilities: [
+      { id: 'longbow', name: 'Longbow Shot', cost: 8, target: 'foe', icon: 'art/ab-longbow.webp', text: 'An arrow at any foe, not only the front one: two and a half times Gideon\u2019s Attack, and Armor doesn\u2019t stop it.' },
+      { id: 'cover', name: 'Forest Cover', cost: 6, quick: true, icon: 'art/ab-cover.webp', text: 'For two foe turns no foe can strike Gideon. Your turn goes on.' },
+    ] },
+  pike: { id: 'pike', role: 'Forger, of the ship the Wren', name: 'Pike Daggert', short: 'Pike', pic: 'art/pt-pike.webp', life: 70, attack: 5, armor: 0, colours: [EMBER, TIDE],
+    abilities: [
+      { id: 'orders', name: 'Forged Orders', cost: 12, target: 'gem', icon: 'art/ab-orders.webp', text: 'Tap a gem: every gem of that colour becomes a Blade.' },
+      { id: 'fineprint', name: 'Fine Print', cost: 6, quick: true, target: 'foe', icon: 'art/ab-fineprint.webp', text: 'Your target\u2019s next move comes two turns later. Your turn goes on.' },
+    ] },
+  fox: { id: 'fox', role: 'Nobleman by day, thief by night', name: 'The Fox', short: 'The Fox', pic: 'art/pt-fox.webp', life: 75, attack: 6, armor: 0, colours: [SHADE, LANTERN],
+    abilities: [
+      { id: 'fingers', name: 'Light Fingers', cost: 8, target: 'foe', icon: 'art/ab-fingers.webp', text: 'Lift a purse: your target\u2019s next move comes a turn later, you take 12 Crowns, and it takes The Fox\u2019s Attack in harm.' },
+      { id: 'lock', name: 'Pick the Lock', cost: 6, quick: true, icon: 'art/ab-lock.webp', text: 'Clears up to six Wither tiles. Your turn goes on.' },
+    ] },
+};
+// Chapter 5's bard. The plan's draft: his song gives the taken back their memories and takes his own,
+// and he doesn't understand the cost (canon, Eric). The player sees it on a Memory meter; he never speaks of it.
+HEROES.simonus = { id: 'simonus', role: 'A bard with no past he remembers', name: 'Simonus', short: 'Simonus', pic: 'art/pt-simonus.webp', life: 72, attack: 5, armor: 0, colours: [OAK, TIDE],
+  abilities: [
+    { id: 'song', name: 'The Song That Remembers', cost: 14, target: 'foe', memory: true, icon: 'art/ab-song.webp', text: 'Heals every hero for 16. Your target, if it\u2019s one of the taken at half Life or less (a quarter, for a captain), remembers who it was and is freed.' },
+    { id: 'tune', name: 'Campfire Tune', cost: 7, quick: true, icon: 'art/fx-heal.webp', text: 'For the next three foe turns, every hero is healed for 5 after the foes move. Your turn goes on.' },
+  ] };
+// What the Song costs Simonus each time, out of MEMORY_MAX. It doesn't come back.
+export const MEMORY_MAX = 100, SONG_MEMORY = 3;
+export const PARTY = ['erwin', 'gideon', 'pike', 'fox'];
+// How fast the Wither creeps when a battle doesn't say: one tile every second foe turn.
+export const WITHER_PACE = { spread: Number(globalThis.process?.env?.W_SPREAD ?? 1), every: Number(globalThis.process?.env?.W_EVERY ?? 2) };
+
+// ---------- the foes ----------
+// Each foe shows its next move and how many foe turns until it lands. A foe whose colour the foes
+// match on their turn brings its move one turn nearer.
+export const FOES = {
+  farmhand: { id: 'farmhand', name: 'Processed farmhand', short: 'Farmhand', pic: 'art/pt-processed.webp', life: 55, attack: 6, armor: 0, colour: OAK, processed: true,
+    move: { id: 'grasp', name: 'Grasp', every: 3, text: 'grabs the front hero', k: 1.6 } },
+  skirmisher: { id: 'skirmisher', name: 'Auger skirmisher', short: 'Skirmisher', pic: 'art/pt-auger.webp', life: 55, attack: 8, armor: 0, colour: SHADE,
+    move: { id: 'dive', name: 'Dive', every: 3, text: 'dives at the hero at the back', k: 1.5, back: true } },
+  seer: { id: 'seer', name: 'Auger seer', short: 'Seer', pic: 'art/pt-auger.webp', life: 45, attack: 5, armor: 0, colour: LANTERN,
+    move: { id: 'ash', name: 'Ashen Cry', every: 3, text: 'lays three Wither tiles', lay: Number(globalThis.process?.env?.W_LAY ?? 3) } },
+  golem: { id: 'golem', name: 'Stone golem', short: 'Golem', pic: 'art/pt-golem.webp', life: 85, attack: 7, armor: 2, colour: TIDE,
+    move: { id: 'fist', name: 'Stone Fist', every: 4, text: 'crushes the front hero', k: 2.8, heavy: true } },
+  // Chapter 1's boss. Its moves take turns, so what it shows changes after each one lands.
+  greatauger: { id: 'greatauger', name: 'The Great Auger', short: 'Great Auger', pic: 'art/pt-greatauger.webp', life: 190, attack: 8, armor: 1, colour: SHADE, boss: true,
+    moves: [
+      { id: 'talon', name: 'Talon Sweep', every: 3, text: 'rakes the front hero', k: 2.4, heavy: true },
+      { id: 'ashstorm', name: 'Ash Storm', every: 3, text: 'lays six Wither tiles', lay: 6 },
+    ] },
+};
+FOES.greatauger.move = FOES.greatauger.moves[0];
+// Chapter 2's boss, chapter 4's guards and watchmen, and Lord Breck. All drafts.
+Object.assign(FOES, {
+  warcaller: { id: 'warcaller', name: 'The Auger Warcaller', short: 'Warcaller', pic: 'art/pt-warcaller.webp', life: 340, attack: 10, armor: 1, colour: SHADE, boss: true,
+    moves: [
+      { id: 'divestorm', name: 'Dive Storm', every: 3, text: 'dives at the hero at the back', k: 2.2, back: true, heavy: true },
+      { id: 'ashstorm', name: 'Ash Storm', every: 3, text: 'lays five Wither tiles', lay: 5 },
+    ] },
+  guard: { id: 'guard', name: 'Lord Breck\u2019s guard', short: 'Guard', pic: 'art/pt-guard.webp', life: 60, attack: 6, armor: 1, colour: LANTERN,
+    move: { id: 'alarm', name: 'Sound the alarm', every: 9, text: 'sounds the alarm and ends the heist', alarm: true } },
+  watchman: { id: 'watchman', name: 'Lord Breck\u2019s watchman', short: 'Watchman', pic: 'art/pt-watchman.webp', life: 60, attack: 7, armor: 1, colour: LANTERN,
+    move: { id: 'cudgel', name: 'Cudgel', every: 3, text: 'clubs the front hero', k: 1.8 } },
+  breck: { id: 'breck', name: 'Lord Breck', short: 'Lord Breck', pic: 'art/pt-breck.webp', life: 120, attack: 7, armor: 2, colour: LANTERN, boss: true,
+    moves: [
+      { id: 'pocket', name: 'Light Purse', every: 3, text: 'takes 15 of your Crowns and clubs the front hero', k: 1.4, steal: 15 },
+      { id: 'slip', name: 'Slip Away', every: 6, text: 'slips toward the window; three times, and he is gone', escape: 3 },
+    ] },
+});
+FOES.warcaller.move = FOES.warcaller.moves[0];
+// Saltmere's dockhands are Processed folk too: a farmhand's habits, a sailor's face.
+FOES.dockhand = { ...FOES.farmhand, id: 'dockhand', name: 'Processed dockhand', short: 'Dockhand', pic: 'art/pt-dockhand.webp', colour: TIDE };
+FOES.breck.move = FOES.breck.moves[0];
+// Chapter 5's boss: the one who leads the taken up the Holdfast's hill. Processed himself, so he can be freed.
+FOES.captain = { id: 'captain', name: 'The captain of the taken', short: 'Captain', pic: 'art/pt-captain.webp', life: 195, attack: 8, armor: 1, colour: OAK, boss: true, processed: true,
+  moves: [
+    { id: 'muster', name: 'Muster', every: 5, text: 'calls another of the taken to the line', call: 'farmhand' },
+    { id: 'cleave', name: 'Cleave', every: 3, text: 'cuts at the front hero', k: 1.8, heavy: true },
+  ] };
+FOES.captain.move = FOES.captain.moves[0];
+export const FIGHTS = [
+  { id: 'doves', name: 'The edge of Dove\u2019s Landing', foes: ['farmhand', 'farmhand'], intro: 'Two of the village\u2019s own, taken by the Wither, black-eyed and slow.' },
+  { id: 'augers', name: 'Augers on the road', foes: ['skirmisher', 'seer'], intro: 'Bird-headed and quick. The seer\u2019s cry leaves grey ash wherever it lands.' },
+  { id: 'three', name: 'Three at once', foes: ['skirmisher', 'farmhand', 'seer'], intro: 'They come together this time.' },
+  { id: 'golem', name: 'The stone guard', foes: ['golem', 'seer'], intro: 'Nine feet of rock that walks, and an Auger behind it greying the ground.' },
+];
+
+// `fight` is an index into FIGHTS or a battle from the campaign. `stats(id)` gives a hero's stats with
+// gear on (the campaign's heroStats); without it, heroes fight bare.
+// `memory` is Simonus's Memory from the camp; `militia` how many freed folk came along (+1 Armor each).
+export function newBattle({ seed = 1, fight = 0, party = PARTY, level = 'steady', stats = null, memory = MEMORY_MAX, militia = 0 } = {}) {
+  const F = typeof fight === 'number' ? FIGHTS[fight] : fight;
+  const hp = ({ gentle: 0.85, steady: 1, hard: 1.2 }[level] || 1) * (F.hp || 1);
+  const heroes = party.map((id) => {
+    const H = HEROES[id], st = stats ? stats(id) : {};
+    const life = st.life ?? H.life;
+    return { ...H, life, max: life, attack: st.attack ?? H.attack, armor: (st.armor ?? H.armor) + militia, magic: st.magic ?? 0,
+      mana: Math.min(MANA_MAX, st.mana || 0), ward: st.ward || 0, guard: 0, cover: 0 };
+  });
+  const foes = (F.foes || []).map((id, i) => {
+    const d = FOES[id], life = Math.round(d.life * hp);
+    // Moves start staggered so they don't all land on the same turn.
+    return { ...d, key: id + i, max: life, life, move: d.move, step: 0, left: d.move.every + i, sped: false, slips: 0 };
+  });
+  const wither = { spread: F.spread ?? WITHER_PACE.spread, every: F.spreadEvery ?? WITHER_PACE.every };
+  const board = newBoard(seed), setup = rng(seed ^ 0x51ed);
+  if (F.startWither) layWither(board, F.startWither, setup);
+  if (F.heist) layLocks(board, F.heist.locks, setup);
+  if (!hasMove(board.grid)) reshuffle(board);
+  // A forgery has no foes: a list of gems to match before the moves run out.
+  const goal = F.goal ? { need: { ...F.goal.need }, got: Object.fromEntries(Object.keys(F.goal.need).map((k) => [k, 0])), left: F.goal.moves } : null;
+  if (goal && goal.need[WITHER] && F.startWither) goal.need[WITHER] = F.startWither;
+  const heist = F.heist ? { locks: F.heist.locks, got: 0 } : null;
+  return { seed, level, fight, battle: F, type: F.type || 'fight', goal, heist, lostWhy: null, wither, foeTurns: 0, board, heroes, foes, target: 0, turn: 'hero', crowns: 0, over: null, turns: 0, ai: rng(seed ^ 0x9e3779b9), log: { casts: {}, harm: {} },
+    memory, sung: 0, freed: 0, freedKeys: [], militia, tune: 0, called: 0 };
+}
+
+export const alive = (s) => s.life > 0;
+export const front = (list) => list.find(alive) || null;
+export function targetFoe(B) { const t = B.foes[B.target]; return t && alive(t) ? t : front(B.foes); }
+// Who a foe's blow lands on: a hero holding the line takes it; heroes in cover are passed over.
+export function struckHero(B, back = false) {
+  const guard = B.heroes.find((h) => alive(h) && h.guard > 0);
+  if (guard) return guard;
+  const list = B.heroes.filter((h) => alive(h) && h.cover <= 0);
+  const pool = list.length ? list : B.heroes.filter(alive);
+  return back ? pool[pool.length - 1] : pool[0];
+}
+export const armorOf = (h) => h.armor + (h.guard > 0 ? 3 : 0);
+export const choked = (B) => witherCount(B.board.grid) >= CHOKE;
+
+export function strikeHarm(attack, s) {
+  const base = attack * (1 + 0.5 * (s.size - 3));
+  return Math.round(s.longest >= 5 ? base * 2 : base);
+}
+export const grazeHarm = (attack) => Math.max(1, Math.round(attack * 0.25));
+
+function hurt(B, who, n, why) {
+  const before = who.life;
+  who.life = Math.max(0, who.life - n);
+  if (why) B.log.harm[why] = (B.log.harm[why] || 0) + (before - who.life);
+  if (who.key && who.life <= 0 && before > 0 && who.processed && singer(B)) free(B, who);
+  return before - who.life;
+}
+// With Simonus standing, one of the taken who is beaten is freed, not felled (the plan's draft).
+export const singer = (B) => B.heroes.some((h) => h.id === 'simonus' && h.life > 0);
+function free(B, f) { f.life = 0; if (!f.freed) { f.freed = true; B.freed++; B.freedKeys.push(f.key); } }
+// How low one of the taken must be before the Song frees it.
+export const freeAt = (f) => Math.floor(f.max * (f.boss ? 0.25 : 0.5));
+const heal = (B, n) => B.heroes.filter(alive).map((h) => { const was = h.life; h.life = Math.min(h.max, h.life + n); return { hero: h.id, heal: h.life - was }; }).filter((x) => x.heal > 0);
+
+// A blow on a hero. A carried keepsake can turn the first one aside.
+function harmHero(B, h, n, heavy = false) {
+  if (h.ward > 0) { h.ward--; return { hero: h.id, harm: 0, warded: true }; }
+  return { hero: h.id, harm: hurt(B, h, n), heavy };
+}
+// Abilities strike harder with Magic: a tenth more for each point.
+const magicK = (h) => 1 + 0.1 * (h.magic || 0);
+
+// Apply one round's results for whoever's turn it is. Returns what happened, for the screen.
+export function applyStep(B, st) {
+  const out = { mana: [], hits: [], coin: 0, sped: [] };
+  if (B.turn === 'hero') {
+    const half = choked(B);
+    // Each gem's mana goes to the emptiest hero who uses that colour, so no one hero takes it all.
+    for (const k of COLOURS) {
+      let n = half ? Math.floor(st.counts[k] / 2) : st.counts[k];
+      const got = {};
+      while (n > 0) {
+        const takers = B.heroes.filter((h) => alive(h) && h.colours.includes(k) && h.mana < MANA_MAX);
+        if (!takers.length) break;
+        const h = takers.reduce((a, b) => (b.mana < a.mana ? b : a));
+        h.mana++; n--; got[h.id] = (got[h.id] || 0) + 1;
+      }
+      for (const [hero, add] of Object.entries(got)) out.mana.push({ hero, k, n: add });
+    }
+    const me = front(B.heroes), them = front(B.foes);
+    if (me && them) {
+      for (const s of st.strikes) out.hits.push({ foe: them.key, harm: hurt(B, them, Math.max(1, strikeHarm(me.attack, s) - them.armor), 'blade'), heavy: s.longest >= 5 });
+      if (st.grazes) out.hits.push({ foe: them.key, harm: hurt(B, them, Math.max(1, st.grazes * grazeHarm(me.attack) - them.armor), 'blade'), graze: true });
+    }
+    out.coin = st.counts[CROWN];
+    B.crowns += out.coin;
+    out.half = half;
+    if (B.goal) for (const k of Object.keys(B.goal.need)) B.goal.got[k] = Math.min(B.goal.need[k], B.goal.got[k] + st.counts[k]);
+  } else {
+    const me = front(B.foes);
+    if (me) {
+      for (const s of st.strikes) { const h = struckHero(B); if (h) out.hits.push(harmHero(B, h, Math.max(1, strikeHarm(me.attack, s) - armorOf(h)), s.longest >= 5)); }
+      if (st.grazes) { const h = struckHero(B); if (h) out.hits.push({ ...harmHero(B, h, Math.max(1, st.grazes * grazeHarm(me.attack) - armorOf(h))), graze: true }); }
+    }
+    // A foe whose colour was matched brings its move nearer, once a turn.
+    // (Locks the foes' matches clear still count: The Fox is quick.)
+    // An alarm or an escape keeps its own time: matching that foe's colour doesn't hurry it.
+    for (const f of B.foes) if (alive(f) && !f.sped && !f.move.alarm && !f.move.escape && st.counts[f.colour] >= 3) { f.sped = true; out.sped.push(f.key); }
+  }
+  if (B.heist) B.heist.got = Math.min(B.heist.locks, B.heist.got + (st.locks || 0));
+  checkOver(B);
+  return out;
+}
+
+export function checkOver(B) {
+  if (B.over) return B.over;
+  if (!B.heroes.some(alive)) { B.over = 'lost'; return B.over; }
+  if (B.goal) { if (Object.keys(B.goal.need).every((k) => B.goal.got[k] >= B.goal.need[k])) B.over = 'won'; }
+  else if (B.heist) { if (B.heist.got >= B.heist.locks) B.over = 'won'; }
+  else if (!B.foes.some(alive)) B.over = 'won';
+  return B.over;
+}
+
+// ---------- abilities ----------
+export const canCast = (B, h, a) => B.turn === 'hero' && !B.over && alive(h) && h.mana >= a.cost && (a.target !== 'foe' || B.foes.some(alive)) && (!a.memory || B.memory >= SONG_MEMORY);
+
+// Cast a hero's ability. `arg` is a foe index or, for Forged Orders, the gem kind tapped.
+// Returns what changed, for the screen, or null if it can't be cast. `settle` says the board needs to fall.
+export function cast(B, heroId, abilityId, arg = null) {
+  const h = B.heroes.find((x) => x.id === heroId);
+  const a = h && h.abilities.find((x) => x.id === abilityId);
+  if (!h || !a || !canCast(B, h, a)) return null;
+  if (a.target === 'gem' && (arg === null || arg === WITHER || arg === BLADE)) return null;
+  const foeArg = a.target === 'foe' ? (typeof arg === 'number' && B.foes[arg] && alive(B.foes[arg]) ? B.foes[arg] : targetFoe(B)) : null;
+  h.mana -= a.cost;
+  B.log.casts[a.id] = (B.log.casts[a.id] || 0) + 1;
+  const fx = { hero: h.id, ability: a.id, quick: !!a.quick, hits: [], turned: [], removed: null, delayed: [], coin: 0, status: null, heals: [], freed: [] };
+  const grid = B.board.grid;
+  switch (a.id) {
+    case 'emberstrike': {
+      fx.hits.push({ foe: foeArg.key, harm: hurt(B, foeArg, Math.max(1, Math.round(h.attack * 2 * magicK(h)) - foeArg.armor), a.id), heavy: true });
+      for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) if (grid[r][c].t === BLADE) { grid[r][c].t = EMBER; fx.turned.push({ r, c, id: grid[r][c].id, t: EMBER }); }
+      fx.settle = true;
+      break;
+    }
+    case 'holdline': h.guard = 3; fx.status = 'guard'; break;
+    case 'longbow': fx.hits.push({ foe: foeArg.key, harm: hurt(B, foeArg, Math.round(h.attack * 2.5 * magicK(h)), a.id), heavy: true }); break;
+    case 'cover': h.cover = 2; fx.status = 'cover'; break;
+    case 'orders': {
+      for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) if (grid[r][c].t === arg) { grid[r][c].t = BLADE; fx.turned.push({ r, c, id: grid[r][c].id, t: BLADE }); }
+      fx.settle = true;
+      break;
+    }
+    case 'fineprint': foeArg.left += 2; fx.delayed.push({ foe: foeArg.key, by: 2 }); break;
+    case 'fingers': {
+      foeArg.left += 1; fx.delayed.push({ foe: foeArg.key, by: 1 });
+      fx.coin = 12; B.crowns += 12;
+      fx.hits.push({ foe: foeArg.key, harm: hurt(B, foeArg, Math.max(1, Math.round(h.attack * magicK(h)) - foeArg.armor), a.id) });
+      break;
+    }
+    case 'song': {
+      B.memory = Math.max(0, B.memory - SONG_MEMORY); B.sung++;
+      fx.heals = heal(B, Math.round(16 * magicK(h)));
+      if (foeArg.processed && foeArg.life <= freeAt(foeArg)) { free(B, foeArg); fx.freed.push(foeArg.key); }
+      break;
+    }
+    case 'tune': B.tune = 3; fx.status = 'tune'; break;
+    case 'lock': {
+      const cells = [];
+      for (let r = 0; r < SIZE && cells.length < 6; r++) for (let c = 0; c < SIZE && cells.length < 6; c++) if (grid[r][c].t === WITHER) cells.push([r, c]);
+      fx.removed = removeCells(B.board, cells);
+      fx.settle = true;
+      break;
+    }
+  }
+  checkOver(B);
+  return fx;
+}
+
+// What a foe's next move will do if it landed now, for the foe's card.
+export function forecast(B, f) {
+  const m = f.move;
+  const then = f.moves ? ` Then: ${f.moves[(f.step + 1) % f.moves.length].name}.` : '';
+  if (m.alarm) return { text: 'Sounds the alarm, and the heist is over.', harm: 0 };
+  if (m.escape) return { text: `Slips toward the window (${f.slips} of ${m.escape})${f.slips >= m.escape - 1 ? ', and this time he gets away' : ''}.${then}`, harm: 0 };
+  if (m.call) return { text: `Calls another of the taken to the line, while fewer than three stand.${then}`, harm: 0 };
+  if (m.lay) return { text: `Lays ${['', 'one', 'two', 'three', 'four', 'five', 'six'][m.lay] || m.lay} Wither tiles on the board.${then}`, harm: 0 };
+  const h = struckHero(B, !!m.back);
+  if (!h) return { text: m.text + '.' + then, harm: 0 };
+  const harm = Math.max(1, Math.round(f.attack * m.k) - armorOf(h));
+  const who = m.back ? 'the hero at the back' : 'the front hero';
+  if (m.steal) return { text: `Takes up to ${m.steal} of this battle\u2019s Crowns and strikes ${who}, now ${h.short}, for ${harm} harm.${then}`, harm, hero: h.id };
+  const ward = h.ward > 0 ? ` ${h.short}\u2019s keepsake will turn it aside.` : '';
+  return { text: `Strikes ${who}, now ${h.short}, for ${harm} harm.${ward}${then}`, harm: h.ward > 0 ? 0 : harm, hero: h.id };
+}
+
+// ---------- the foes' turn, after their swap ----------
+// Each foe's move counts down; one whose colour was matched counts down twice. Then the Wither spreads.
+export function foesAct(B) {
+  const acts = [];
+  for (const f of B.foes) {
+    if (!alive(f) || B.over) { f.sped = false; continue; }
+    f.left -= f.sped ? 2 : 1;
+    f.sped = false;
+    if (f.left > 0) continue;
+    const m = f.move;
+    const act = { foe: f.key, move: m.id, name: m.name, hits: [], laid: [] };
+    if (m.k) { const h = struckHero(B, !!m.back); if (h) act.hits.push(harmHero(B, h, Math.max(1, Math.round(f.attack * m.k) - armorOf(h)), m.heavy)); }
+    if (m.lay) act.laid = layWither(B.board, m.lay, B.ai);
+    if (m.steal) { act.stole = Math.min(B.crowns, m.steal); B.crowns -= act.stole; }
+    if (m.alarm) { act.alarm = true; B.over = 'lost'; B.lostWhy = 'alarm'; }
+    if (m.call && B.foes.filter(alive).length < 3) {
+      // The newly called are weaker than the first wave, and slower to act.
+      const d = FOES[m.call], life = Math.round(d.life * 0.75 * ({ gentle: 0.85, steady: 1, hard: 1.2 }[B.level] || 1) * (B.battle.hp || 1));
+      B.called++;
+      const nf = { ...d, key: m.call + 'c' + B.called, max: life, life, move: d.move, step: 0, left: d.move.every + 1, sped: false, slips: 0 };
+      B.foes.push(nf); act.called = nf.key;
+    }
+    if (m.escape) { f.slips++; act.slip = f.slips; if (f.slips >= m.escape) { B.over = 'lost'; B.lostWhy = 'escaped'; } }
+    // A foe with more than one move goes on to the next, and shows it.
+    if (f.moves) { f.step = (f.step + 1) % f.moves.length; f.move = f.moves[f.step]; }
+    f.left = f.move.every;
+    acts.push(act);
+    checkOver(B);
+  }
+  // The Wither creeps on a battle's own pace: so many tiles, every so many foe turns. Early battles
+  // creep slowly, later ones faster (tuned with bot runs, 24 Dec, after Eric found it too strong).
+  B.foeTurns = (B.foeTurns || 0) + 1;
+  const w = B.wither;
+  const spread = B.over || !w.spread || B.foeTurns % w.every ? [] : spreadWither(B.board, B.ai, w.spread);
+  for (const h of B.heroes) { if (h.guard > 0) h.guard--; if (h.cover > 0) h.cover--; }
+  // Simonus's Campfire Tune: a little mending after each foe turn, three times.
+  let healed = [];
+  if (B.tune > 0 && !B.over) { B.tune--; healed = heal(B, Math.round(5 * magicK(B.heroes.find((x) => x.id === 'simonus') || {}))); }
+  // The spread can leave no move: shake the board here, and say so, so the screen can show it.
+  const shuffled = !B.over && !hasMove(B.board.grid);
+  if (shuffled) reshuffle(B.board);
+  return { acts, spread, shuffled, healed };
+}
+
+// ---------- choosing a move ----------
+// The computer looks only at what the player can also see: the board and the next row.
+export function scoreMove(B, mv, who = B.turn) {
+  const { nb, refill } = lookahead(B.board);
+  swapCells(nb.grid, mv[0], mv[1]);
+  const meA = who === 'hero' ? (front(B.heroes) || {}).attack || 1 : (front(B.foes) || {}).attack || 1;
+  const them = who === 'hero' ? front(B.foes) : struckHero(B);
+  const tArmor = them ? (who === 'hero' ? them.armor : armorOf(them)) : 0;
+  let score = 0, extra = false, harm = 0, first = true;
+  for (let guard = 0; guard < 30; guard++) {
+    const st = step(nb, first ? mv : null, refill);
+    if (!st) break;
+    first = false;
+    if (st.extra) extra = true;
+    for (const s of st.strikes) harm += Math.max(1, strikeHarm(meA, s) - tArmor);
+    if (st.grazes) harm += st.grazes * grazeHarm(meA);
+    if (who === 'hero') {
+      for (const k of COLOURS) {
+        const room = B.heroes.filter((h) => alive(h) && h.colours.includes(k)).reduce((n, h) => n + MANA_MAX - h.mana, 0);
+        score += Math.min(st.counts[k], room) * 0.7;
+      }
+      score += st.counts[WITHER] * 1.2 + st.counts[CROWN] * 0.3;
+      if (B.goal) for (const k of Object.keys(B.goal.need)) score += Math.min(st.counts[k], Math.max(0, B.goal.need[k] - B.goal.got[k])) * 3;
+      if (B.heist) score += (st.locks || 0) * 12;
+    } else {
+      for (const f of B.foes) if (alive(f) && st.counts[f.colour] >= 3) score += 3;
+    }
+    score += st.sparks.length * 4;
+  }
+  score += harm * 1.6 + (extra ? 9 : 0);
+  if (them && harm >= them.life) score += 40;
+  return { score, harm, extra };
+}
+
+const FOE_SKILL = { captain: 0.8, farmhand: 0.55, dockhand: 0.55, skirmisher: 0.75, seer: 0.7, golem: 0.85, guard: 0.6, watchman: 0.7, breck: 0.8, warcaller: 0.8, greatauger: 0.8 };
+export function chooseMove(B, who = B.turn, skill = null) {
+  const moves = allMoves(B.board.grid);
+  if (!moves.length) return null;
+  const foeSkill = Math.max(0.5, ...B.foes.filter(alive).map((f) => FOE_SKILL[f.id] || 0.7));
+  const sk = skill ?? (who === 'foe' ? foeSkill * ({ gentle: 0.7, steady: 1, hard: 1.2 }[B.level] || 1) : 1);
+  const scored = moves.map((mv) => ({ mv, ...scoreMove(B, mv, who) })).sort((a, b) => b.score - a.score);
+  if (B.ai() < Math.min(0.97, sk)) return scored[0].mv;
+  const pool = scored.slice(0, Math.max(2, Math.ceil(scored.length * (1 - Math.min(1, sk)))));
+  return pool[Math.floor(B.ai() * pool.length)].mv;
+}
+
+// ---------- playing without a screen (bots and tests) ----------
+export function settle(B, at = null) {
+  let extra = false, first = true;
+  for (let guard = 0; guard < 60; guard++) {
+    const st = step(B.board, first ? at : null);
+    if (!st) break;
+    first = false;
+    if (st.extra) extra = true;
+    applyStep(B, st);
+  }
+  if (!hasMove(B.board.grid)) reshuffle(B.board);
+  return extra;
+}
+export function playMove(B, mv) {
+  if (B.over || !swapMatches(B.board.grid, mv[0], mv[1])) return false;
+  swapCells(B.board.grid, mv[0], mv[1]);
+  endMove(B, settle(B, mv));
+  return true;
+}
+// After a move: an extra turn keeps the turn. After the foes' move, their moves count down.
+export function endMove(B, extra) {
+  B.turns++;
+  if (B.goal) {
+    // A forgery: every move but an extra turn uses one up; nobody else moves.
+    if (!extra && !B.over) B.goal.left--;
+    if (!B.over && B.goal.left <= 0) { B.over = 'lost'; B.lostWhy = 'moves'; }
+    return null;
+  }
+  if (B.over) return null;
+  if (B.turn === 'foe') {
+    const r = foesAct(B);
+    if (!extra && !B.over) B.turn = 'hero';
+    return r;
+  }
+  if (!extra) B.turn = 'foe';
+  return null;
+}
+
+// A simple hero bot: casts what it can (dearest first), else takes the best move.
+export function botCast(B) {
+  for (const h of B.heroes) {
+    if (!alive(h)) continue;
+    for (const a of [...h.abilities].sort((x, y) => y.cost - x.cost)) {
+      if (!canCast(B, h, a)) continue;
+      if (a.id === 'lock' && witherCount(B.board.grid) < 3) continue;
+      if (a.id === 'holdline' && B.heroes.some((x) => x.guard > 0)) continue;
+      if (a.id === 'cover' && h.cover > 0) continue;
+      if (a.id === 'tune' && (B.tune > 0 || B.heroes.filter(alive).every((x) => x.life > x.max * 0.7))) continue;
+      // The bot sings only when it frees someone or the company is hurting, since the Song costs Memory.
+      if (a.id === 'song') { const hurtNow = B.heroes.filter(alive).some((x) => x.life < x.max * 0.45); const t = B.foes.findIndex((f) => alive(f) && f.processed && f.life <= freeAt(f)); if (t < 0 && !hurtNow) continue; if (t >= 0) { const fx = cast(B, h.id, a.id, t); if (fx) { if (!fx.quick) endMove(B, false); return true; } } }
+      if (a.quick && h.mana < MANA_MAX - 2) continue;
+      let arg = null;
+      if (a.target === 'foe') arg = B.foes.reduce((best, f, i) => (alive(f) && (best < 0 || f.life < B.foes[best].life) ? i : best), -1);
+      if (a.target === 'gem') { const n = [0, 0, 0, 0, 0]; B.board.grid.flat().forEach((g) => { if (g.t < 5) n[g.t]++; }); arg = n.indexOf(Math.max(...n)); }
+      const fx = cast(B, h.id, a.id, arg);
+      if (!fx) continue;
+      if (fx.settle) settle(B);
+      if (!fx.quick) { endMove(B, false); return true; }
+    }
+  }
+  return false;
+}
+export function botBattle(seed, fight = 0, level = 'steady', heroSkill = 0.9, useAbilities = true) {
+  const B = newBattle({ seed, fight, level });
+  for (let n = 0; n < 500 && !B.over; n++) {
+    if (B.turn === 'hero' && useAbilities && botCast(B)) continue;
+    if (B.over) break;
+    const mv = chooseMove(B, B.turn, B.turn === 'hero' ? heroSkill : null);
+    if (!mv) { reshuffle(B.board); continue; }
+    playMove(B, mv);
+  }
+  return B;
+}

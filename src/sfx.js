@@ -1,0 +1,109 @@
+// Sound for The Company of the Oak: short effects made in the browser (no files), and Eric's music.
+// Music always sits lower than the effects (Eric's rule from Defend the Realm) and pauses only when
+// the player presses pause.
+let ac = null, out = null, fxOn = true, musicOn = true;
+const FX_LEVEL = 0.8, MUSIC_LEVEL = 0.3;
+
+export function unlock() {
+  if (!ac) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    ac = new AC();
+    out = ac.createGain();
+    out.gain.value = FX_LEVEL;
+    const comp = ac.createDynamicsCompressor();
+    out.connect(comp); comp.connect(ac.destination);
+  }
+  if (ac.state === 'suspended') ac.resume();
+  if (track && track.paused && !paused && musicOn) track.play().catch(() => {});
+}
+export function setFx(on) { fxOn = on; }
+export function setMusicOn(on) { musicOn = on; if (track) { track.volume = on ? MUSIC_LEVEL : 0; if (on && !paused) track.play().catch(() => {}); } }
+
+function tone(freq, dur, { type = 'sine', vol = 0.3, at = 0, slide = 0, attack = 0.005 } = {}) {
+  if (!ac || !fxOn) return;
+  const t = ac.currentTime + at;
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t);
+  if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq * slide), t + dur);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + attack);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(out); o.start(t); o.stop(t + dur + 0.05);
+}
+function noise(dur, { vol = 0.2, at = 0, freq = 1200, q = 0.8, type = 'bandpass', slide = 1 } = {}) {
+  if (!ac || !fxOn) return;
+  const t = ac.currentTime + at;
+  const n = Math.floor(ac.sampleRate * dur);
+  const buf = ac.createBuffer(1, n, ac.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+  const src = ac.createBufferSource(); src.buffer = buf;
+  const f = ac.createBiquadFilter(); f.type = type; f.frequency.setValueAtTime(freq, t); f.Q.value = q;
+  if (slide !== 1) f.frequency.exponentialRampToValueAtTime(freq * slide, t + dur);
+  const g = ac.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  src.connect(f); f.connect(g); g.connect(out); src.start(t);
+}
+
+export const sfx = {
+  pick() { tone(660, 0.06, { type: 'triangle', vol: 0.12 }); },
+  swap() { noise(0.14, { vol: 0.18, freq: 900, slide: 2.2 }); tone(330, 0.08, { type: 'triangle', vol: 0.06 }); },
+  nope() { tone(150, 0.12, { type: 'square', vol: 0.06 }); tone(120, 0.14, { type: 'square', vol: 0.05, at: 0.08 }); },
+  // A bright chime that climbs with each round of a chain.
+  match(chain = 1, kind = 0) {
+    const base = [523, 587, 659, 698, 784, 880, 988][Math.min(6, chain - 1)];
+    const lift = [1, 1.05, 1.12, 1.19, 0.94, 1, 1.26][kind] || 1;
+    tone(base * lift, 0.32, { type: 'sine', vol: 0.22 });
+    tone(base * lift * 2, 0.22, { type: 'sine', vol: 0.07, at: 0.01 });
+    tone(base * lift * 3.01, 0.12, { type: 'triangle', vol: 0.03, at: 0.015 });
+  },
+  land() { noise(0.05, { vol: 0.08, freq: 400, q: 1.5 }); },
+  hit(heavy = false) {
+    noise(heavy ? 0.35 : 0.2, { vol: heavy ? 0.5 : 0.35, freq: heavy ? 500 : 800, slide: 0.4, type: 'lowpass', q: 0.5 });
+    tone(heavy ? 90 : 120, heavy ? 0.4 : 0.22, { type: 'sine', vol: 0.4, slide: 0.5 });
+    noise(0.12, { vol: 0.15, freq: 3200, at: 0.01 });
+  },
+  spark() { [0, 1, 2, 3].forEach((i) => tone(880 * Math.pow(1.26, i), 0.18, { type: 'triangle', vol: 0.09, at: i * 0.045 })); },
+  blast() { noise(0.5, { vol: 0.35, freq: 2000, slide: 0.2 }); tone(220, 0.5, { type: 'sawtooth', vol: 0.05, slide: 0.5 }); },
+  coin() { tone(1568, 0.1, { type: 'square', vol: 0.04 }); tone(2093, 0.16, { type: 'square', vol: 0.04, at: 0.06 }); },
+  extra() { tone(784, 0.25, { type: 'triangle', vol: 0.14 }); tone(1175, 0.4, { type: 'triangle', vol: 0.12, at: 0.12 }); },
+  ember() { noise(0.6, { vol: 0.35, freq: 600, slide: 3, type: 'lowpass' }); tone(110, 0.6, { type: 'sawtooth', vol: 0.08, slide: 2 }); },
+  won() { [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.5, { type: 'triangle', vol: 0.14, at: i * 0.12 })); },
+  lost() { [392, 330, 262].forEach((f, i) => tone(f, 0.6, { type: 'sine', vol: 0.14, at: i * 0.22 })); },
+  shuffle() { for (let i = 0; i < 6; i++) noise(0.06, { vol: 0.1, freq: 1500, at: i * 0.05 }); },
+};
+
+// ---------- music ----------
+let track = null, trackSrc = '', paused = false;
+export function music(src) {
+  if (src === trackSrc && track) return;
+  if (track) { track.pause(); track = null; }
+  trackSrc = src;
+  if (!src) return;
+  track = new Audio(src);
+  track.loop = true;
+  track.volume = musicOn ? MUSIC_LEVEL : 0;
+  if (!paused) track.play().catch(() => {});
+}
+export function pauseMusic(p) { paused = p; if (track) { if (p) track.pause(); else if (musicOn) track.play().catch(() => {}); } }
+
+// ---------- voices ----------
+// One spoken line at a time, above the music; the music dips while someone speaks (Eric's rule).
+// A line whose file isn't there yet just stays silent.
+let voice = null, voiceOn = true;
+const DUCK = 0.1;
+export function setVoiceOn(on) { voiceOn = on; if (!on && voice) { voice.pause(); voice = null; unduck(); } }
+function unduck() { if (track && musicOn) track.volume = MUSIC_LEVEL; }
+// Which lines have a file: voice/index.json, written when Eric's recordings are copied in.
+let have = new Set();
+fetch('voice/index.json').then((r) => (r.ok ? r.json() : [])).then((list) => { have = new Set(list); }).catch(() => {});
+export function speak(key) {
+  if (!voiceOn || !key || !have.has(key)) return;
+  if (voice) { voice.pause(); voice = null; }
+  const v = new Audio(`voice/${key}.mp3`);
+  voice = v;
+  v.volume = 1;
+  const done = () => { if (voice === v) { voice = null; unduck(); } };
+  v.addEventListener('ended', done); v.addEventListener('error', done);
+  v.play().then(() => { if (voice === v && track && musicOn) track.volume = DUCK; }).catch(done);
+}
+export function hush() { if (voice) { voice.pause(); voice = null; unduck(); } }

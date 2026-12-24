@@ -1,0 +1,378 @@
+// The campaign: chapters of battles on a map, the camp between them, and each hero's gear.
+// Pure rules and data, so tests and bots can use them without a screen. Every name, beat and number
+// here is a draft for Eric, except what the plan tags as canon.
+import { HEROES, MEMORY_MAX, SONG_MEMORY } from './battle.js';
+
+// ---------- gear ----------
+// Three slots per hero: a weapon Erwin forges at the camp, a charm found on the road, and a keepsake
+// given by the story. Weapons add Attack; charms and keepsakes each bend one rule a little.
+export const WEAPONS = {
+  erwin: ['Erwin\u2019s sword', 'Tempered sword', 'Folded-steel sword'],
+  gideon: ['Oaken longbow', 'Iron-tipped arrows', 'Forged broadheads'],
+  pike: ['Pike\u2019s knife', 'Honed knife', 'Balanced knife'],
+  fox: ['The Fox\u2019s dagger', 'Honed dagger', 'Night-black dagger'],
+  simonus: ['Simonus\u2019s walking staff', 'Iron-shod staff', 'Ash-wood quarterstaff'],
+};
+export const WEAPON_ATTACK = [0, 2, 4]; // Attack added at each tier
+export const FORGE_COST = [null, { crowns: 40, iron: 2 }, { crowns: 90, iron: 4 }]; // to reach tier 1, 2
+// Armor befitting each hero (Eric, 24 Dec: a weapon slot and an armor slot for each). Erwin makes it all:
+// mail for himself, iron-studded leather for Gideon, a coat lined with plates for Pike, light dark
+// leathers for The Fox, who must stay quick. Armor adds Armor and Life.
+export const ARMORS = {
+  erwin: ['Smith\u2019s leather apron', 'Riveted mail shirt', 'Folded-steel mail'],
+  gideon: ['Forestman\u2019s leathers', 'Studded leathers', 'Oak-dyed brigandine'],
+  pike: ['Pike\u2019s long coat', 'Plate-lined coat', 'Steel-ribbed greatcoat'],
+  fox: ['Thief\u2019s night leathers', 'Quilted dark leathers', 'Shadow-stitched leathers'],
+  simonus: ['Traveller\u2019s cloak', 'Lined wool cloak', 'Mail-lined cloak'],
+};
+export const ARMOR_BONUS = [{ armor: 0, life: 0 }, { armor: 1, life: 8 }, { armor: 2, life: 16 }];
+export const ARMOR_COST = [null, { crowns: 35, iron: 2 }, { crowns: 80, iron: 4 }];
+export const SLOTS = ['weapon', 'armor'];
+export const MAX_TIER = 2; // in chapter 1; later chapters bring better metal
+
+export const CHARMS = {
+  oak: { id: 'oak', name: 'Oak charm', text: '12 more Life.', life: 12 },
+  tide: { id: 'tide', name: 'Tide charm', text: 'Starts each battle with 4 mana.', mana: 4 },
+  lantern: { id: 'lantern', name: 'Lantern charm', text: '2 more Magic: abilities strike 20% harder.', magic: 2 },
+  shade: { id: 'shade', name: 'Shade charm', text: '1 more Armor.', armor: 1 },
+};
+export const KEEPSAKES = {
+  dove: { id: 'dove', name: 'Carved dove', text: 'The first foe blow each battle on whoever carries it is turned aside.', ward: 1 },
+  arrowhead: { id: 'arrowhead', name: 'Forestman\u2019s arrowhead', text: 'Starts each battle with 6 mana.', mana: 6 },
+  quill: { id: 'quill', name: 'Galley\u2019s quill', text: '2 more Magic: abilities strike 20% harder.', magic: 2 },
+  ledger: { id: 'ledger', name: 'Breck\u2019s ledger', text: 'The first two foe blows each battle are turned aside.', ward: 2 },
+  teatin: { id: 'teatin', name: 'Gerren\u2019s tea tin', text: '14 more Life.', life: 14 },
+};
+// Freed folk at the camp: each one goes with the company for one battle, and adds 1 Armor to every hero.
+export const MILITIA_MAX = 12, MILITIA_PER_BATTLE = 1;
+// Ouldeon's word to the listener as Simonus's Memory runs down. Nobody in the story says it.
+export const MEMORY_ASIDES = [
+  { at: 75, text: 'A word between us, before the next fire. Each time Simonus sings that song, someone remembers, and something in him goes quiet. He does not notice. You will.' },
+  { at: 50, text: 'Half of what Simonus carried with him is gone now, given away one song at a time. He is cheerful about it, the way people are about debts they do not know they owe.' },
+  { at: 25, text: 'There is not much left for the song to take. I tell you this because Simonus cannot, and would not if he could.' },
+  { at: 0, text: 'The song has nothing left to take. Simonus still plays for the company by the fire, gladly. That one song is simply gone.' },
+];
+
+// ---------- chapter 1 ----------
+// Map positions are percentages of the map picture. `party` is who fights; `joins` is who joins after
+// the first win. Rewards come on the first win only, except Iron and the board's Crowns.
+export const CHAPTERS = [
+  {
+    id: 'c1', name: 'Dove\u2019s Landing', map: 'art/map-c1.webp',
+    intro: [
+      'Good evening. Sit closer to the fire; this one begins small, as the best of them do.',
+      'Dove\u2019s Landing was a village of millers and one blacksmith, Erwin Teluron, who mended everything the village broke. Then the Wither came over the eastern hills, and the people it touched came back black-eyed and strange, and did not know their neighbours.',
+      'A blacksmith and a forestman against all that. Not much of a company. Not yet.',
+    ],
+    outro: [
+      'The Great Auger fell in the square where the doves used to gather, and for one night Dove\u2019s Landing slept.',
+      'A blacksmith, a forestman, a forger and a thief. Ask anyone in Wellon and they will tell you that is not a company at all. They would be wrong.',
+      'The Wither is still out there, of course. It always is. But that is another evening\u2019s tale.',
+    ],
+    battles: [
+      { id: 'c1b1', name: 'The edge of the village', foes: ['farmhand', 'farmhand'], party: ['erwin', 'gideon'], at: [22, 84], iron: 2,
+        intro: 'Two of the village\u2019s own, taken by the Wither, black-eyed and slow. Erwin knew them both.',
+        after: 'Gideon lowered his bow. \u201cThey were farmers,\u201d he said. Erwin said nothing, which was its own answer.' },
+      { id: 'c1b2', name: 'The mill road', foes: ['farmhand', 'skirmisher'], party: ['erwin', 'gideon'], at: [24, 62], iron: 2, hp: 0.85, charm: 'oak', joins: 'pike',
+        intro: 'Something with a bird\u2019s head rides with the farmhands now. Augers. They are quick, and they go for whoever stands at the back.',
+        after: 'A man in a long coat stepped off the mill bridge, holding a sheaf of papers. \u201cPike Daggert,\u201d he said. \u201cI make documents. Some of them are even real.\u201d' },
+      { id: 'c1b3', name: 'Ash on the road', foes: ['skirmisher', 'seer'], party: ['erwin', 'gideon', 'pike'], at: [66, 62], iron: 2, hp: 1.15, charm: 'tide', joins: 'fox',
+        intro: 'An Auger seer. Its cry leaves grey ash wherever it lands, and the ash spreads. Clear it with matches beside it before it chokes the board.',
+        after: 'Someone had been watching from the rooftops the whole time. He dropped down masked, bowed too low, and said he was simply passing through. He was not.' },
+      { id: 'c1b4', name: 'Three at once', foes: ['skirmisher', 'farmhand', 'seer'], party: ['erwin', 'gideon', 'pike', 'fox'], at: [71, 48], iron: 2, hp: 1.2, charm: 'lantern',
+        intro: 'They come together this time: one to strike, one to grab, one to grey the ground.',
+        after: 'Four, now. I have always held that four is the smallest number that can be called a company.' },
+      { id: 'c1b5', name: 'The granary', foes: ['farmhand', 'farmhand', 'farmhand'], party: ['erwin', 'gideon', 'pike', 'fox'], at: [88, 38], iron: 3, charm: 'shade',
+        intro: 'The village granary, and too many of the village in it. Three of them, and they all reach for whoever stands in front.',
+        after: 'Under the last sack of grain lay a single grey feather the size of a man\u2019s arm. Something much larger was coming.' },
+      { id: 'c1b6', name: 'The Great Auger', foes: ['greatauger', 'seer'], party: ['erwin', 'gideon', 'pike', 'fox'], at: [50, 25], iron: 4, keepsake: 'dove', boss: true, spreadEvery: 1,
+        won: 'The Great Auger crashes down across the square, and does not rise.',
+        intro: 'It stands twice the height of the others and its shadow crosses the whole square. The light shines upon us today. Watch which move it shows: it changes.',
+        after: '' },
+    ],
+  },
+  {
+    id: 'c2', name: 'The burned forest', map: 'art/map-c2.webp', camp: [22, 49],
+    intro: [
+      'Good evening. Tonight the company goes east, into the forest the forestmen kept for longer than anyone can remember.',
+      'Dreid\u2019s army came through it once. What it did not fell, it burned, and what it did not burn, the Wither is taking now.',
+      'Gideon walked ahead the whole way and said almost nothing. The others let him.',
+    ],
+    outro: [
+      'The Warcaller fell among the black stumps, and the Augers scattered back toward the hills.',
+      'Gideon stayed behind a while among the ashes. When he caught up, he did not say what he had been doing, and nobody asked.',
+      'West of the forest lies the sea, and a forger with a ship he would very much like to see again. That is another evening\u2019s tale.',
+    ],
+    battles: [
+      { id: 'c2b1', name: 'Ash under the pines', foes: ['farmhand', 'skirmisher', 'seer'], at: [18, 82], iron: 3, hp: 1.75,
+        intro: 'The first trees are black to the root. Something moves between them, and something else is crying out over the ash.',
+        after: 'Gideon knelt and pressed his palm to the ground. \u201cStill warm,\u201d he said. \u201cThey were here this morning.\u201d' },
+      { id: 'c2b2', name: 'The hunters', foes: ['skirmisher', 'skirmisher'], at: [40, 70], iron: 3, hp: 2.0,
+        intro: 'Two Augers who hunt together, and they both go for whoever stands at the back. Mind your line.',
+        after: 'Among the hunters\u2019 things lay an arrowhead of the old forest make. Gideon turned it over in his fingers, then gave it to the company.' , keepsake: 'arrowhead' },
+      { id: 'c2b3', name: 'A forest gone grey', foes: ['seer', 'farmhand'], at: [60, 82], iron: 3, startWither: 20, spreadEvery: 1, hp: 1.9,
+        intro: 'Here the Wither has had its way for weeks. The board starts grey and it creeps every turn. Clear it, or choke on it.',
+        after: 'Where the grey crumbled, green showed underneath. Not much. Enough.' },
+      { id: 'c2b4', name: 'The woodcutters', foes: ['farmhand', 'farmhand', 'farmhand', 'seer'], at: [82, 47], iron: 3, hp: 1.0,
+        intro: 'Men with axes, black-eyed, still cutting trees that are already dead.',
+        after: 'The axes went quiet one by one. Somewhere ahead, something with a voice like a cracked horn called the Augers home.' },
+      { id: 'c2b5', name: 'The Warcaller', foes: ['warcaller', 'seer'], at: [50, 22], iron: 5, boss: true, spreadEvery: 1,
+        won: 'The Warcaller\u2019s last cry breaks off, and the forest is quiet.',
+        intro: 'The largest Auger any of them had seen, and the loudest. Its cry calls the others and greys the ground. The light shines upon us today.',
+        after: '' },
+    ],
+  },
+  {
+    id: 'c3', name: 'Saltmere and the Wren', map: 'art/map-c3.webp', camp: [14, 41],
+    intro: [
+      'Good evening. Smell that? Salt, tar and fish. Saltmere, and a dock with a forger\u2019s ship tied to it.',
+      'Pike had been looking forward to this for days. The Wren was his, and he had not seen her since the Wither came west.',
+      'Of course, nothing in Saltmere is ever as simple as a man walking down to his own ship.',
+    ],
+    outro: [
+      'The customs house was quiet at last, and the Wren rode easy at her moorings.',
+      'Pike walked her deck twice, end to end, touching the rail as he went. Galley pretended not to notice.',
+      'Inland lies Aldenmere, with its rooftops and its lords. One of those lords has been waiting for the company. That is another evening\u2019s tale.',
+    ],
+    battles: [
+      { id: 'c3b1', name: 'The harbour master\u2019s ledger', type: 'forgery', at: [24, 86], iron: 3,
+        goal: { need: { 2: 18, 0: 12 }, moves: 18 },
+        intro: 'No foes here: a ledger to put right before morning. Match the Tide and Ember the forgery needs before the moves run out. Pike\u2019s Forged Orders turns a colour into Blades, which won\u2019t help this time.',
+        after: '\u201cA fine hand,\u201d said the harbour master, reading it. \u201cMine, I believe.\u201d Pike bowed.' },
+      { id: 'c3b2', name: 'Dockside', foes: ['skirmisher', 'dockhand', 'dockhand'], at: [36, 71], iron: 3, hp: 1.45,
+        intro: 'The Wither reached the docks before the company did. Dockhands with black eyes, and an Auger on the warehouse roof.',
+        after: 'A woman with tar on her hands and a crowbar over her shoulder came down the gangway of the Wren. \u201cGalley,\u201d Pike said, and smiled for the first time in days.' },
+      { id: 'c3b3', name: 'Papers for the Wren', type: 'forgery', at: [62, 84], iron: 3, startWither: 8,
+        goal: { need: { 2: 15, 3: 12, 7: 8 }, moves: 18 },
+        intro: 'Sailing papers, and the old ones are blotted grey. Match Tide and Lantern, and clear every grey blot, before the moves run out.',
+        after: 'Galley read the new papers over Pike\u2019s shoulder, then tucked her own quill into his coat. \u201cYou\u2019ll want this more than me,\u201d she said.', keepsake: 'quill' },
+      { id: 'c3b4', name: 'The harbour at night', foes: ['golem', 'seer'], at: [86, 71], iron: 4, hp: 1.3,
+        intro: 'Something nine feet tall walked out of the water and onto the quay, with an Auger riding its shoulder.',
+        after: 'The golem went back into the sea in pieces.' },
+      { id: 'c3b5', name: 'The customs house', foes: ['golem', 'skirmisher', 'seer'], at: [50, 22], iron: 5, boss: true, hp: 1.2,
+        won: 'Stone, feathers and ash lie across the customs house floor, and the Wren\u2019s papers are stamped.',
+        intro: 'The last guard on the Wren\u2019s papers, and the worst. Stone, wings and ash, all at once. The light shines upon us today.',
+        after: '' },
+    ],
+  },
+  {
+    id: 'c4', name: 'Aldenmere', map: 'art/map-c4.webp', camp: [17, 46],
+    intro: [
+      'Good evening. Aldenmere by night: tiled roofs, narrow streets and lamps that never quite reach the corners.',
+      'The Fox knew every roof of it. He did not say how, and the company had learned by now not to ask him things he had already decided not to answer.',
+      'Lord Breck kept a counting house here, and a great many guards, and a ledger with the company\u2019s names in it.',
+    ],
+    outro: [
+      'Lord Breck was caught at last, halfway out of a window, with his ledger under one arm and somebody else\u2019s silver under the other.',
+      'The Fox returned the silver. Most of it.',
+      'Four chapters, four companions, and the Wither still spreading from the east. But that is another evening\u2019s tale, and the fire is getting low.',
+    ],
+    battles: [
+      { id: 'c4b1', name: 'The first rooftop', type: 'heist', foes: ['guard', 'guard'], at: [22, 79], iron: 3, heist: { locks: 3 },
+        intro: 'A heist, not a fight. Gems with a lock on them are strongbox locks: clear three of them before a guard sounds the alarm. Fine Print and Light Fingers put the alarm off.',
+        after: 'The Fox counted the take twice and seemed, for once, entirely satisfied.' },
+      { id: 'c4b2', name: 'Night watch', foes: ['watchman', 'watchman', 'skirmisher'], at: [40, 64], iron: 3, hp: 1.4,
+        intro: 'Breck\u2019s watchmen, and an Auger who has learned that watchmen are easy to follow.',
+        after: 'One watchman, before he fell, said Lord Breck paid by the head. He did not say whose heads.' },
+      { id: 'c4b3', name: 'The counting house', type: 'heist', foes: ['guard', 'guard', 'guard'], at: [57, 58], iron: 4, heist: { locks: 5 },
+        intro: 'Five locks between the company and Lord Breck\u2019s ledger, and three guards between the company and the locks.',
+        after: 'The ledger was not there. A note was, in a neat hand: \u201cToo slow.\u201d' },
+      { id: 'c4b4', name: 'The Fox\u2019s rooftops', foes: ['skirmisher', 'skirmisher', 'seer'], at: [86, 47], iron: 4, hp: 1.45,
+        intro: 'Up on the roofs, where The Fox is at home and the Augers are too.',
+        after: 'From the highest roof they could see a lit window in Breck\u2019s house, and a figure at it, counting.' },
+      { id: 'c4b5', name: 'Lord Breck', foes: ['breck', 'watchman'], at: [45, 22], iron: 6, boss: true, keepsake: 'ledger',
+        won: 'Lord Breck is caught halfway out of the window, ledger and all.',
+        intro: 'Lord Breck does not fight; he steals, and he runs. Watch his moves: if he slips away three times, he is gone. The light shines upon us today.',
+        after: '' },
+    ],
+  },
+  {
+    id: 'c5', name: 'The Holdfast', map: 'art/map-c1.webp', camp: [9, 45], tint: 'hill',
+    intro: [
+      'Good evening. Tonight we climb. The Holdfast sits on its hill above the valley, where the Keepers keep their books and their bees and, when they are asked nicely, their counsel.',
+      'The Wither had reached the foot of that hill. The people it had taken came up the road in their dozens, black-eyed and patient, and the Keepers barred their gate.',
+      'Somewhere inside, a bard was playing. Hold on to that; it matters.',
+    ],
+    outro: [
+      'When it was over, the Holdfast\u2019s gate stood open again, and the people who had come up the road went back down it, one at a time, remembering.',
+      'Simonus played them down the hill. Olenchial, his scribe, wrote down every name they gave, so that none of them would be lost twice.',
+      'Five chapters. The Wither is pushed back from one small hill, which is not much, and is everything. But that is another evening\u2019s tale.',
+    ],
+    battles: [
+      { id: 'c5b1', name: 'The hill road', foes: ['farmhand', 'farmhand', 'seer'], at: [22, 84], iron: 4, hp: 1.9, joins: 'simonus',
+        intro: 'The taken are on the hill road, and the Keepers\u2019 gate is shut. Get the company up to it.',
+        after: 'At the gate a bard in a travel-stained cloak was waiting for them, lute in hand. \u201cYou don\u2019t have to strike them down,\u201d said Simonus. \u201cLet me show you.\u201d' },
+      { id: 'c5b2', name: 'The tenant fields', foes: ['farmhand', 'farmhand', 'farmhand'], at: [24, 62], iron: 4, hp: 2.0,
+        intro: 'Farmers who worked the Keepers\u2019 fields, every one of them taken. With Simonus in the line, one of the taken who is beaten is freed, not felled, and the freed come to the camp as militia.',
+        after: 'Three farmers sat in the grass, blinking at the sky like people woken from a long sleep. They asked for something to do. Erwin found them pitchforks.' },
+      { id: 'c5b3', name: 'The bell tower', foes: ['skirmisher', 'farmhand', 'seer'], at: [66, 62], iron: 5, hp: 1.9, startWither: 16,
+        intro: 'Augers have taken the bell tower, and they are greying the ground around it.',
+        after: 'Olenchial, Simonus\u2019s scribe, rang the bell when it was over, badly and for a long time, and nobody minded.' },
+      { id: 'c5b4', name: 'The Keepers\u2019 gate', foes: ['golem', 'farmhand', 'dockhand'], at: [88, 38], iron: 5, hp: 1.35, keepsake: 'teatin',
+        intro: 'Stone at the gate, and the taken pressing up behind it.',
+        after: 'Keeper Gerren poured tea for everyone, and gave Erwin the tin with a nod that meant keep it.' },
+      { id: 'c5b5', name: 'The captain of the taken', foes: ['captain', 'farmhand'], at: [50, 25], iron: 7, boss: true,
+        won: 'The captain kneels in the gate, and the taken behind him stand still.',
+        intro: 'The one who leads them up the hill. Every few turns he calls another of the taken to the line. The light shines upon us today.',
+        after: '' },
+    ],
+  },
+];
+export const CAMP_AT = [9, 45]; // the camp's place on the chapter 1 map
+CHAPTERS[0].camp = CAMP_AT;
+export const chapterOf = (b) => CHAPTERS.find((c) => c.battles.includes(b));
+export const battleById = (id) => CHAPTERS.flatMap((c) => c.battles).find((b) => b.id === id) || null;
+
+// ---------- the campaign's saved state ----------
+export function blankCamp() {
+  return {
+    won: {}, // battle id -> times won
+    iron: 0,
+    joined: ['erwin', 'gideon'],
+    order: ['erwin', 'gideon', 'pike', 'fox', 'simonus'], // front to back, among those who have joined
+    memory: MEMORY_MAX, // Simonus's Memory: the Song takes some each time, and it doesn't come back
+    militia: 0, // freed folk at the camp, each good for one battle
+    freed: 0, // everyone freed so far
+    gear: Object.fromEntries(Object.keys(WEAPONS).map((id) => [id, { weapon: 0, armor: 0, charm: null, keepsake: null }])),
+    charms: [], // charms found, worn or not
+    keepsakes: [],
+    seen: [], // story pages already read: 'c1:intro', 'c1b2:after', ...
+  };
+}
+
+const ids = new Set(Object.keys(HEROES));
+// Checks a saved camp and fills gaps. Never throws; anything strange falls back to the blank value.
+export function checkCamp(c) {
+  const out = blankCamp();
+  if (!c || typeof c !== 'object') return out;
+  const n = (x, hi) => (typeof x === 'number' && Number.isFinite(x) && x >= 0 && x <= hi ? Math.floor(x) : null);
+  if (c.won && typeof c.won === 'object') for (const [k, v] of Object.entries(c.won)) if (battleById(k) && n(v, 1e6) !== null) out.won[k] = n(v, 1e6);
+  if (n(c.iron, 1e6) !== null) out.iron = n(c.iron, 1e6);
+  if (n(c.memory, MEMORY_MAX) !== null) out.memory = n(c.memory, MEMORY_MAX);
+  if (n(c.militia, MILITIA_MAX) !== null) out.militia = n(c.militia, MILITIA_MAX);
+  if (n(c.freed, 1e6) !== null) out.freed = n(c.freed, 1e6);
+  if (Array.isArray(c.joined)) { const j = c.joined.filter((x) => ids.has(x)); if (j.includes('erwin')) out.joined = [...new Set(j)]; }
+  if (Array.isArray(c.order)) { const o = [...new Set(c.order.filter((x) => ids.has(x)))]; for (const x of out.order) if (!o.includes(x)) o.push(x); out.order = o; }
+  if (Array.isArray(c.charms)) out.charms = [...new Set(c.charms.filter((x) => CHARMS[x]))];
+  if (Array.isArray(c.keepsakes)) out.keepsakes = [...new Set(c.keepsakes.filter((x) => KEEPSAKES[x]))];
+  if (Array.isArray(c.seen)) out.seen = [...new Set(c.seen.filter((x) => typeof x === 'string' && x.length < 40))].slice(0, 200);
+  if (c.gear && typeof c.gear === 'object') for (const id of Object.keys(out.gear)) {
+    const g = c.gear[id]; if (!g || typeof g !== 'object') continue;
+    if (n(g.weapon, MAX_TIER) !== null) out.gear[id].weapon = n(g.weapon, MAX_TIER);
+    if (n(g.armor, MAX_TIER) !== null) out.gear[id].armor = n(g.armor, MAX_TIER);
+    if (out.charms.includes(g.charm)) out.gear[id].charm = g.charm;
+    if (out.keepsakes.includes(g.keepsake)) out.gear[id].keepsake = g.keepsake;
+  }
+  // A charm or keepsake is worn by one hero at most.
+  const worn = new Set();
+  for (const id of Object.keys(out.gear)) for (const slot of ['charm', 'keepsake']) {
+    const x = out.gear[id][slot]; if (!x) continue;
+    if (worn.has(slot + x)) out.gear[id][slot] = null; else worn.add(slot + x);
+  }
+  return out;
+}
+
+// ---------- what the camp works out ----------
+// A hero's stats with their gear on: Life, Armor, Attack and Magic, plus the small rule changes.
+export function heroStats(id, camp) {
+  const H = HEROES[id], g = (camp && camp.gear[id]) || { weapon: 0, armor: 0, charm: null, keepsake: null };
+  const ch = g.charm ? CHARMS[g.charm] : {}, ks = g.keepsake ? KEEPSAKES[g.keepsake] : {}, ar = ARMOR_BONUS[g.armor || 0];
+  // A keepsake's mana or Magic adds to a charm's.
+  return {
+    life: H.life + (ch.life || 0) + (ks.life || 0) + ar.life,
+    armor: H.armor + (ch.armor || 0) + ar.armor,
+    attack: H.attack + WEAPON_ATTACK[g.weapon || 0],
+    magic: (H.magic || 0) + (ch.magic || 0) + (ks.magic || 0),
+    mana: (ch.mana || 0) + (ks.mana || 0),
+    ward: ks.ward || 0,
+  };
+}
+
+// A chapter opens once the one before it is done; inside it, battles open one after another.
+export const chapterDone = (camp, ch = CHAPTERS[0]) => ch.battles.every((b) => camp.won[b.id]);
+export const chapterOpen = (camp, ch) => { const i = CHAPTERS.indexOf(ch); return i <= 0 || chapterDone(camp, CHAPTERS[i - 1]); };
+export const isOpen = (camp, b) => {
+  const ch = chapterOf(b);
+  if (!chapterOpen(camp, ch)) return false;
+  const i = ch.battles.indexOf(b);
+  return i === 0 || !!camp.won[ch.battles[i - 1].id];
+};
+export const nextBattle = (camp, ch = null) => (ch ? ch.battles : CHAPTERS.flatMap((c) => c.battles)).find((b) => !camp.won[b.id] && isOpen(camp, b)) || null;
+// The chapter to show: the one with the next battle, or the last one.
+export const currentChapter = (camp) => { const b = nextBattle(camp); return b ? chapterOf(b) : CHAPTERS[CHAPTERS.length - 1]; };
+
+// Who fights: the battle's party on its first try; once won, anyone who has joined, in the camp's order.
+export function partyFor(camp, b) {
+  const pool = camp.won[b.id] || !b.party ? camp.joined : b.party.filter((id) => camp.joined.includes(id) || id === 'erwin');
+  const base = pool.length ? pool : ['erwin'];
+  return camp.order.filter((id) => base.includes(id)).slice(0, 4);
+}
+
+// What a won battle gives. Returns the list of rewards, for the screen; changes `camp`.
+export function award(camp, b) {
+  const first = !camp.won[b.id];
+  camp.won[b.id] = (camp.won[b.id] || 0) + 1;
+  const got = [];
+  const iron = first ? b.iron : 1;
+  camp.iron += iron; got.push({ kind: 'iron', n: iron });
+  if (first && b.charm && !camp.charms.includes(b.charm)) { camp.charms.push(b.charm); got.push({ kind: 'charm', id: b.charm }); }
+  if (first && b.keepsake && !camp.keepsakes.includes(b.keepsake)) { camp.keepsakes.push(b.keepsake); got.push({ kind: 'keepsake', id: b.keepsake }); }
+  if (first && b.joins && !camp.joined.includes(b.joins)) {
+    camp.joined.push(b.joins); got.push({ kind: 'hero', id: b.joins });
+    // A newcomer takes the back of the fighting line (fourth), so they fight next; whoever was fourth rests.
+    const o = camp.order; o.splice(o.indexOf(b.joins), 1); o.splice(Math.min(3, o.length), 0, b.joins);
+  }
+  return got;
+}
+
+// After any battle, won or lost: what the Song cost Simonus, and the freed coming to the camp.
+// Returns the Memory asides that this battle passed, for Ouldeon to tell.
+export function afterBattle(camp, { sung = 0, freed = 0 } = {}) {
+  camp.memory = Math.max(0, camp.memory - sung * SONG_MEMORY);
+  camp.freed += freed;
+  camp.militia = Math.min(MILITIA_MAX, camp.militia + freed);
+  // Every mark passed and not yet told (a lost battle's wait for the next win).
+  return MEMORY_ASIDES.filter((a) => camp.memory <= a.at && !camp.seen.includes('mem:' + a.at));
+}
+// Militia going with the company into one battle.
+export function takeMilitia(camp, n) {
+  const k = Math.max(0, Math.min(n, MILITIA_PER_BATTLE, camp.militia));
+  camp.militia -= k;
+  return k;
+}
+
+// Erwin's forge: a better weapon or better armor, one step at a time.
+export function forgeCost(camp, id, slot = 'weapon') {
+  const t = camp.gear[id][slot] || 0;
+  return t >= MAX_TIER ? null : (slot === 'armor' ? ARMOR_COST : FORGE_COST)[t + 1];
+}
+export function canForge(camp, crowns, id, slot = 'weapon') {
+  const c = forgeCost(camp, id, slot);
+  return !!c && camp.joined.includes(id) && crowns >= c.crowns && camp.iron >= c.iron;
+}
+// Returns the Crowns spent, or 0 if it can't be forged. The caller takes the Crowns from the purse.
+export function forge(camp, crowns, id, slot = 'weapon') {
+  if (!SLOTS.includes(slot) || !canForge(camp, crowns, id, slot)) return 0;
+  const c = forgeCost(camp, id, slot);
+  camp.iron -= c.iron;
+  camp.gear[id][slot] = (camp.gear[id][slot] || 0) + 1;
+  return c.crowns;
+}
+
+// Put a charm or keepsake on a hero, taking it off whoever had it. `x` null takes it off.
+export function wear(camp, id, slot, x) {
+  if (!['charm', 'keepsake'].includes(slot) || !camp.gear[id]) return false;
+  const owned = slot === 'charm' ? camp.charms : camp.keepsakes;
+  if (x !== null && !owned.includes(x)) return false;
+  if (x !== null) for (const g of Object.values(camp.gear)) if (g[slot] === x) g[slot] = null;
+  camp.gear[id][slot] = x;
+  return true;
+}
+
+// Move a hero one place toward the front (-1) or the back (+1) of the line.
+export function move(camp, id, d) {
+  const o = camp.order, i = o.indexOf(id), j = i + d;
+  if (i < 0 || j < 0 || j >= o.length) return false;
+  [o[i], o[j]] = [o[j], o[i]];
+  return true;
+}

@@ -1,0 +1,16 @@
+{
+  "name": "The Company of the Oak",
+  "short_name": "Company",
+  "description": "A match-3 battle game set in Wellon.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#1c120a",
+  "theme_color": "#2a1b12",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
