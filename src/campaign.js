@@ -12,6 +12,7 @@ export const WEAPONS = {
   pike: ['Pike\u2019s knife', 'Honed knife', 'Balanced knife', 'Deep-seam knife'],
   fox: ['The Fox\u2019s dagger', 'Honed dagger', 'Night-black dagger', 'Deep-seam dagger'],
   simonus: ['Simonus\u2019s walking staff', 'Iron-shod staff', 'Ash-wood quarterstaff', 'Steel-capped quarterstaff'],
+  eryss: ['The warden\u2019s staff', 'Brass-bound staff', 'Star-iron staff', 'Deep-seam staff'],
 };
 export const WEAPON_ATTACK = [0, 2, 4, 6]; // Attack added at each tier
 export const FORGE_COST = [null, { crowns: 40, iron: 2 }, { crowns: 90, iron: 4 }, { crowns: 150, iron: 6 }]; // to reach tier 1, 2, 3
@@ -24,6 +25,7 @@ export const ARMORS = {
   pike: ['Pike\u2019s long coat', 'Plate-lined coat', 'Steel-ribbed greatcoat', 'Deep-seam greatcoat'],
   fox: ['Thief\u2019s night leathers', 'Quilted dark leathers', 'Shadow-stitched leathers', 'Mail-backed night leathers'],
   simonus: ['Traveller\u2019s cloak', 'Lined wool cloak', 'Mail-lined cloak', 'Steel-ringed cloak'],
+  eryss: ['The warden\u2019s robe', 'Lined robe', 'Mail-lined robe', 'Ward-steel robe'],
 };
 export const ARMOR_BONUS = [{ armor: 0, life: 0 }, { armor: 1, life: 8 }, { armor: 2, life: 16 }, { armor: 3, life: 24 }];
 export const ARMOR_COST = [null, { crowns: 35, iron: 2 }, { crowns: 80, iron: 4 }, { crowns: 130, iron: 6 }];
@@ -45,6 +47,7 @@ export const KEEPSAKES = {
   ledger: { id: 'ledger', name: 'Breck\u2019s ledger', text: 'The first two foe blows each battle are turned aside.', ward: 2 },
   teatin: { id: 'teatin', name: 'Gerren\u2019s tea tin', text: '14 more Life.', life: 14 },
   lamp: { id: 'lamp', name: 'A miner\u2019s lamp', text: 'Starts each battle with 5 mana.', mana: 5 },
+  wardchip: { id: 'wardchip', name: 'A chip of the Ward-Stone', text: 'The first foe blow each battle is turned aside, and 6 more Life.', ward: 1, life: 6 },
 };
 // Freed folk at the camp: each one goes with the company for one battle, and adds 1 Armor to every hero.
 export const MILITIA_MAX = 12, MILITIA_PER_BATTLE = 1;
@@ -251,6 +254,37 @@ export const CHAPTERS = [
         after: '' },
     ],
   },
+  {
+    id: 'c7', name: 'Greyveil Castle', map: 'art/map-c3.webp', camp: [14, 41], tint: 'night',
+    intro: [
+      'Good evening. Greyveil stands alone on its rock, one tall tower and a courtyard, and in the courtyard the Ward-Stone, which has kept the Wither out of that valley for longer than anyone has kept count.',
+      'Its warden was Eryss, the twelfth to hold the post, who read the stars from the top of the tower and was, by all accounts, rarely wrong about them.',
+      'The Augers had come in their hundreds, and the grey was climbing the rock.',
+    ],
+    outro: [
+      'The Siege-Seer fell on the causeway, and the grey on the rock stopped climbing, and then, slowly, it began to go back down.',
+      'Eryss stood a long while at the Ward-Stone with her hand on it. Then she picked up her star charts and came with the company, as if that had always been the plan.',
+      'Seven chapters. The road runs east from here, to the Narrows. But that is another evening\u2019s tale.',
+    ],
+    battles: [
+      { id: 'c7b1', name: 'The causeway', type: 'siege', foes: ['skirmisher', 'seer', 'farmhand'], at: [24, 86], iron: 6, hp: 1.25, startWither: 14, grow: 5, joins: 'eryss',
+        intro: 'A siege board: the Wither starts heavy here, and it spreads faster the longer the battle runs. Clear the grey and finish quickly.',
+        after: 'The gate opened before they knocked. A young woman with ink on her fingers and a star chart under her arm looked them over. \u201cYou\u2019re late,\u201d said Eryss. \u201cThe stars said yesterday.\u201d' },
+      { id: 'c7b2', name: 'The outer bailey', type: 'siege', foes: ['skirmisher', 'skirmisher', 'seer'], at: [36, 71], iron: 6, hp: 1.25, startWither: 16, grow: 5,
+        intro: 'Augers over the bailey walls, and the grey coming with them. Eryss can read which row falls next, and her Ward turns aside every blow for one foe turn.',
+        after: 'Eryss marked the Augers\u2019 flight on her chart, and frowned, and marked it again.' },
+      { id: 'c7b3', name: 'The tower stair', foes: ['rockgolem', 'seer', 'skirmisher'], at: [62, 84], iron: 7, hp: 1.25,
+        intro: 'A golem on the tower stair, carried up by the Augers somehow. Nobody wanted to think about how.',
+        after: 'From the top of the tower they could see the whole siege: the Augers\u2019 camp on the far shore, and an old seer at the middle of it.' },
+      { id: 'c7b4', name: 'The Ward-Stone', type: 'siege', foes: ['seer', 'seer', 'skirmisher'], at: [86, 71], iron: 7, hp: 1.25, startWither: 18, grow: 4, keepsake: 'wardchip',
+        intro: 'The Augers have reached the courtyard and are greying the ground around the Ward-Stone itself.',
+        after: 'A chip had broken from the Ward-Stone in the fighting. Eryss pressed it into Erwin\u2019s hand. \u201cIt still remembers what it\u2019s for,\u201d she said.' },
+      { id: 'c7b5', name: 'The Siege-Seer', type: 'siege', foes: ['siegeseer', 'skirmisher'], at: [50, 22], iron: 9, boss: true, hp: 1.0, startWither: 12, grow: 4,
+        won: 'The Siege-Seer falls on the causeway, and the grey on the rock begins to go back down.',
+        intro: 'The old seer who leads the siege. Ash, a grey tide, and talons. The light shines upon us today.',
+        after: '' },
+    ],
+  },
 ];
 export const CAMP_AT = [9, 45]; // the camp's place on the chapter 1 map
 CHAPTERS[0].camp = CAMP_AT;
@@ -263,7 +297,7 @@ export function blankCamp() {
     won: {}, // battle id -> times won
     iron: 2, // a new company starts with enough Iron for one piece at Erwin's forge (Eric, 25 Dec)
     joined: ['erwin', 'gideon'],
-    order: ['erwin', 'gideon', 'pike', 'fox', 'simonus'], // front to back, among those who have joined
+    order: ['erwin', 'gideon', 'pike', 'fox', 'simonus', 'eryss'], // front to back, among those who have joined
     grit: {}, // battle id -> losses before its first win (each makes its foes 5% weaker, up to 3)
     memory: MEMORY_MAX, // Simonus's Memory: the Song takes some each time, and it doesn't come back
     militia: 0, // freed folk at the camp, each good for one battle

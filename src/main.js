@@ -11,7 +11,7 @@ const CALM = 'music/hearth.mp3', BATTLE = 'music/survival.mp3';
 // Eric's own score. Ouldeon's theme under his tale, a hero's theme in that hero's own scenes and when
 // picked at the camp (never over battle music), the horns for a chapter won. Boss and horns are drafts.
 const OULDEON = 'music/ouldeon.mp3', BOSS = 'music/boss.mp3', HORNS = 'music/horns.mp3';
-const THEME = { erwin: 'music/erwin.mp3', gideon: 'music/gideon.mp3', pike: 'music/pike.mp3', fox: 'music/fox.mp3', simonus: 'music/simonus.mp3', alance: 'music/alance.mp3' };
+const THEME = { erwin: 'music/erwin.mp3', gideon: 'music/gideon.mp3', pike: 'music/pike.mp3', fox: 'music/fox.mp3', simonus: 'music/simonus.mp3', alance: 'music/alance.mp3', eryss: 'music/eryss.mp3' };
 const $ = (id) => document.getElementById(id);
 const cap = (t) => t[0].toUpperCase() + t.slice(1);
 const params = new URLSearchParams(location.search);
@@ -371,7 +371,7 @@ function burst(r, c, t, n = 9) {
 }
 
 // ---------- the cards ----------
-const MOVE_ICON = { grasp: '\u270b', dive: '\u2193', ash: '\u2601', fist: '\u270a', talon: '\u2694', ashstorm: '\u2601', muster: '\u2691', cleave: '\u2694', rockfall: '\u25bc', quake: '\u2248' };
+const MOVE_ICON = { grasp: '\u270b', dive: '\u2193', ash: '\u2601', fist: '\u270a', talon: '\u2694', ashstorm: '\u2601', muster: '\u2691', cleave: '\u2694', rockfall: '\u25bc', quake: '\u2248', greytide: '\u2601' };
 const heroEl = (id) => document.querySelector(`.hcard[data-id="${id}"]`);
 const foeEl = (key) => document.querySelector(`.fcard[data-key="${key}"]`);
 
@@ -451,7 +451,7 @@ function refresh() {
     el.querySelector('.atk b').textContent = h.attack;
     el.querySelector('.lifenum').textContent = h.life;
     if (h.id === 'simonus') el.querySelector('.memo i').style.width = `${(100 * B.memory) / Bt.MEMORY_MAX}%`;
-    el.querySelector('.badges').innerHTML = (h.guard > 0 ? `<i class="bd guard" title="Holding the line">\u26e8${h.guard}</i>` : '') + (h.cover > 0 ? `<i class="bd cover" title="In cover">\u2618${h.cover}</i>` : '') + (h.id === 'simonus' && B.tune > 0 ? `<i class="bd tune" title="Campfire Tune">\u266b${B.tune}</i>` : '');
+    el.querySelector('.badges').innerHTML = (h.guard > 0 ? `<i class="bd guard" title="Holding the line">\u26e8${h.guard}</i>` : '') + (h.cover > 0 ? `<i class="bd cover" title="In cover">\u2618${h.cover}</i>` : '') + (h.id === 'simonus' && B.tune > 0 ? `<i class="bd tune" title="Campfire Tune">\u266b${B.tune}</i>` : '') + (B.wardTurns > 0 && h.life > 0 ? '<i class="bd guard" title="The Ward">\u25c8</i>' : '');
   });
   if (B.guest && $('guest')) { $('guest').querySelector('.gleft').textContent = `${B.guest.move} in ${B.guest.left}`; $('guest').classList.toggle('soon', B.guest.left <= 1); }
   const lead = Bt.front(B.heroes), foe = Bt.front(B.foes);
@@ -636,6 +636,8 @@ async function abilityFx(h, a, fx) {
     case 'lock': bloom('fx-chips', me, { size: 1.3, ms: 600 }); break;
     case 'song': bloom('fx-heal', me, { size: 1.8, ms: 900, rise: 20 }); for (const x of fx.heals) if (x.hero !== h.id) bloom('fx-heal', heroEl(x.hero), { size: 1.3, ms: 800, rise: 18 }); break;
     case 'tune': bloom('fx-heal', me, { size: 1.5, ms: 800, rise: 20 }); break;
+    case 'stars': bloom('fx-sparks', me, { size: 1.4, ms: 700, rise: 16 }); for (let c = 0; c < SIZE; c++) previewPop[c] = 0.4; break;
+    case 'ward': for (const x of B.heroes) if (x.life > 0) bloom('fx-wardring', heroEl(x.id), { size: 1.7, ms: 900 }); break;
   }
 }
 // A foe's shown move landing.
@@ -944,6 +946,7 @@ async function useAbility(heroId, abilityId) {
     setTurn();
     return;
   }
+  if (a.target === 'stars') return openStars(heroId, abilityId);
   if (a.target === 'foe') {
     // Never assume the target: the player picks one (Eric, 25 Dec).
     picking = { hero: heroId, ability: abilityId, foe: true };
@@ -954,6 +957,21 @@ async function useAbility(heroId, abilityId) {
     return;
   }
   await runCast(heroId, abilityId, null);
+}
+// Read the Stars: the row about to fall and another, side by side; the player picks which falls.
+function openStars(heroId, abilityId) {
+  const d = Bt.starsDeal(B);
+  const row = (kinds) => kinds.map((k) => `<img src="${gemIcon(k)}" alt="${KIND_NAMES[k] || ''}">`).join('');
+  const card = $('abil');
+  card.innerHTML = `
+    <button class="close" id="abx" aria-label="Close"></button>
+    <div class="ahead"><span class="aname">Read the Stars</span></div>
+    <p class="note">Which row falls next?</p>
+    <button class="starsrow ghost" data-c="keep"><span class="srow">${row(d.now)}</span><b>The row as it is</b></button>
+    <button class="starsrow ghost" data-c="alt"><span class="srow">${row(d.alt)}</span><b>The other row</b></button>`;
+  placeBeside(card, heroEl(heroId), false);
+  card.querySelector('#abx').addEventListener('click', () => { B.starsAlt = null; closeAbilities(); });
+  card.querySelectorAll('.starsrow').forEach((b) => b.addEventListener('click', () => { unlock(); closeAbilities(); runCast(heroId, abilityId, b.dataset.c); }));
 }
 function cancelPick() { picking = null; $("pick").hidden = true; document.body.classList.remove('pickfoe'); if (B) setTurn(); }
 async function runCast(heroId, abilityId, arg) {
@@ -1119,7 +1137,7 @@ function map(chArg = null) {
     const mx = (x0 + x1) / 2 + (k % 2 ? 6 : -6), my = (y0 + y1) / 2;
     return `<path d="M${x0} ${y0} Q${mx} ${my} ${x1} ${y1}" class="${c.won[b.id] ? 'lit' : C.isOpen(c, b) ? 'open' : ''}"/>`;
   }).join('');
-  const kindMark = (b) => (b.type === 'forgery' ? '<b class="kind">Forgery</b>' : b.type === 'heist' ? '<b class="kind">Heist</b>' : '');
+  const kindMark = (b) => (b.type === 'forgery' ? '<b class="kind">Forgery</b>' : b.type === 'heist' ? '<b class="kind">Heist</b>' : b.type === 'siege' ? '<b class="kind">Siege</b>' : '');
   const firstPic = (b) => (b.type === 'forgery' ? 'art/ab-orders.webp' : Bt.FOES[b.foes[b.boss ? 0 : 0]].pic);
   dialog(`
     <div class="mapbox tint-${ch.tint || 'none'}">
@@ -1287,8 +1305,8 @@ function statDiff(a, b) {
 // ---------- the camp: each hero's sheet, and Erwin's forge ----------
 // Eric's painted gear (art kit sheets coo-02 and coo-06).
 // Simonus has no painted gear yet (art prompt 11): his figure stands in.
-const WEAPON_ICON = { erwin: 'art/wp-erwin.webp', gideon: 'art/wp-gideon.webp', pike: 'art/wp-pike.webp', fox: 'art/wp-fox.webp', simonus: 'art/fg-simonus.webp' };
-const armorIcon = (id, t) => (id === 'simonus' ? 'art/fg-simonus.webp' : `art/ar-${id}-${Math.min(2, t)}.webp`);
+const WEAPON_ICON = { erwin: 'art/wp-erwin.webp', gideon: 'art/wp-gideon.webp', pike: 'art/wp-pike.webp', fox: 'art/wp-fox.webp', simonus: 'art/fg-simonus.webp', eryss: 'art/fg-eryss.webp' };
+const armorIcon = (id, t) => (id === 'simonus' || id === 'eryss' ? `art/fg-${id}.webp` : `art/ar-${id}-${Math.min(2, t)}.webp`);
 const ARMOR_ICON = new Proxy({}, { get: (_, id) => armorIcon(id, camp().gear[id] ? camp().gear[id].armor : 0) });
 function charmIcon(id) { return `art/ch-${id}.webp`; }
 function keepsakeIcon(id) { return `art/ks-${id}.webp`; }

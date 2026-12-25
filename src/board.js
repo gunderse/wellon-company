@@ -66,6 +66,8 @@ function fillFresh(b) {
 
 // The gem kind about to fall into column c (the "next row").
 export const peek = (b, c) => b.queue[c][0];
+// A fresh row of kinds, as the board would deal them (for Eryss's Read the Stars).
+export const dealRow = (rand) => Array.from({ length: SIZE }, () => rollKind(rand));
 export const nextRow = (b) => b.queue.map((q) => q[0]);
 function draw(b, c) {
   const t = b.queue[c].shift();

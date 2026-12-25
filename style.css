@@ -623,3 +623,8 @@ body:not(.land) .gcard { min-width: 0; max-width: 60px; padding: 4px 2px; }
 body:not(.land) .gcard .ring { width: 36px; height: 36px; }
 body:not(.land) .gcard .gleft { font-size: 10px; text-align: center; line-height: 1.15; }
 body:not(.land) #heroes:has(.gcard) .hcard .name { font-size: 12.5px; letter-spacing: 0; }
+/* chapter 7: Read the Stars */
+.starsrow { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 8px; width: 100%; min-height: 0; }
+.starsrow .srow { display: flex; gap: 2px; }
+.starsrow .srow img { width: 30px; height: 30px; }
+.starsrow b { font-size: 13px; }

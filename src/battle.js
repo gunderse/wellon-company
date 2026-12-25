@@ -1,8 +1,8 @@
 // The Company of the Oak: a battle's rules, apart from drawing. Milestone 2: a party of four heroes
 // against up to three foes. Every name, number and line here is Claude's draft for Eric to change.
-import { SIZE, EMBER, OAK, TIDE, LANTERN, SHADE, BLADE, CROWN, WITHER, COLOURS, newBoard, step, allMoves, swapCells, swapMatches, reshuffle, hasMove, lookahead, rng, removeCells, spreadWither, layWither, layLocks, layStone, witherCount } from './board.js';
+import { SIZE, EMBER, OAK, TIDE, LANTERN, SHADE, BLADE, CROWN, WITHER, COLOURS, newBoard, step, allMoves, swapCells, swapMatches, reshuffle, hasMove, lookahead, rng, removeCells, spreadWither, layWither, layLocks, layStone, witherCount, dealRow, nextRow } from './board.js';
 
-export const VERSION = '0.9.0';
+export const VERSION = '0.10.0';
 export const MANA_MAX = 16;
 // Once a third of the board is grey, every colour match gives half the mana.
 export const CHOKE = Math.ceil((SIZE * SIZE) / 3);
@@ -37,6 +37,12 @@ HEROES.simonus = { id: 'simonus', role: 'A bard with no past he remembers', name
   abilities: [
     { id: 'song', name: 'The Song That Remembers', cost: 14, target: 'foe', memory: true, icon: 'art/ab-song.webp', text: 'Heals every hero for 16. Your target, if it\u2019s one of the taken at half Life or less (a quarter, for a captain), remembers who it was and is freed.' },
     { id: 'tune', name: 'Campfire Tune', cost: 7, quick: true, icon: 'art/fx-heal.webp', text: 'For the next three foe turns, every hero is healed for 5 after the foes move. Your turn goes on.' },
+  ] };
+// Chapter 7's warden (canon: Eryss, twelfth warden of Greyveil, reads the stars; free to travel, Eric).
+HEROES.eryss = { id: 'eryss', role: 'Twelfth Warden of Greyveil', name: 'Eryss', short: 'Eryss', pic: 'art/pt-eryss.webp', life: 68, attack: 5, armor: 0, colours: [LANTERN, SHADE],
+  abilities: [
+    { id: 'stars', name: 'Read the Stars', cost: 6, quick: true, target: 'stars', icon: 'art/gem-lantern.webp', text: 'See another row beside the one about to fall, and choose which of the two falls next. Your turn goes on.' },
+    { id: 'ward', name: 'The Ward', cost: 10, icon: 'art/ab-ward.webp', text: 'For the next foe turn, every blow on the company is turned aside.' },
   ] };
 // What the Song costs Simonus each time, out of MEMORY_MAX. It doesn't come back.
 export const MEMORY_MAX = 100, SONG_MEMORY = 3;
@@ -107,6 +113,14 @@ Object.assign(FOES, {
     ] },
 });
 FOES.rockgolem.move = FOES.rockgolem.moves[0];
+// Chapter 7's boss: an old Auger seer who leads the siege of Greyveil. A draft.
+FOES.siegeseer = { id: 'siegeseer', name: 'The Auger Siege-Seer', short: 'Siege-Seer', pic: 'art/pt-warcaller.webp', life: 280, attack: 10, armor: 1, colour: LANTERN, boss: true,
+  moves: [
+    { id: 'ashstorm', name: 'Ash Storm', every: 3, text: 'lays five Wither tiles', lay: 5 },
+    { id: 'greytide', name: 'Grey Tide', every: 4, text: 'makes the Wither spread three times at once', spreadNow: 3 },
+    { id: 'talon', name: 'Talon Sweep', every: 3, text: 'rakes the front hero', k: 2.6, heavy: true },
+  ] };
+FOES.siegeseer.move = FOES.siegeseer.moves[0];
 FOES.oldstone.move = FOES.oldstone.moves[0];
 
 // Guests fight beside the company for a battle, acting on their own. Alance is a raven who grows to the size
@@ -140,7 +154,7 @@ export function newBattle({ seed = 1, fight = 0, party = PARTY, level = 'steady'
     // Moves start staggered so they don't all land on the same turn.
     return { ...d, key: id + i, max: life, life, move: d.move, step: 0, left: d.move.every + i, sped: false, slips: 0 };
   });
-  const wither = { spread: F.spread ?? WITHER_PACE.spread, every: F.spreadEvery ?? WITHER_PACE.every };
+  const wither = { spread: F.spread ?? WITHER_PACE.spread, every: F.spreadEvery ?? WITHER_PACE.every, grow: F.grow || 0 };
   const board = newBoard(seed), setup = rng(seed ^ 0x51ed);
   if (F.startWither) layWither(board, F.startWither, setup);
   if (F.heist) layLocks(board, F.heist.locks, setup);
@@ -190,6 +204,7 @@ const heal = (B, n) => B.heroes.filter(alive).map((h) => { const was = h.life; h
 
 // A blow on a hero. A carried keepsake can turn the first one aside.
 function harmHero(B, h, n, heavy = false) {
+  if (B.wardTurns > 0) return { hero: h.id, harm: 0, warded: true };
   if (h.ward > 0) { h.ward--; return { hero: h.id, harm: 0, warded: true }; }
   return { hero: h.id, harm: hurt(B, h, n), heavy };
 }
@@ -248,6 +263,8 @@ export function checkOver(B) {
 }
 
 // ---------- abilities ----------
+// Eryss's Read the Stars: deal the other row to choose from (the screen shows both, then casts).
+export function starsDeal(B) { B.starsAlt = dealRow(B.ai); return { now: nextRow(B.board), alt: B.starsAlt }; }
 export const canCast = (B, h, a) => B.turn === 'hero' && !B.over && alive(h) && h.mana >= a.cost && (a.target !== 'foe' || B.foes.some(alive)) && (!a.memory || B.memory >= SONG_MEMORY);
 
 // Cast a hero's ability. `arg` is a foe index or, for Forged Orders, the gem kind tapped.
@@ -291,6 +308,13 @@ export function cast(B, heroId, abilityId, arg = null) {
       break;
     }
     case 'tune': B.tune = 3; fx.status = 'tune'; break;
+    case 'stars': {
+      // `arg` is 'alt' to let the other row fall, anything else keeps the row as it was.
+      if (arg === 'alt' && B.starsAlt) { B.board.queue.forEach((q, c) => { q[0] = B.starsAlt[c]; }); fx.status = 'stars'; }
+      B.starsAlt = null;
+      break;
+    }
+    case 'ward': B.wardTurns = 1; fx.status = 'ward'; break;
     case 'lock': {
       const cells = [];
       for (let r = 0; r < SIZE && cells.length < 6; r++) for (let c = 0; c < SIZE && cells.length < 6; c++) if (grid[r][c].t === WITHER) cells.push([r, c]);
@@ -311,6 +335,7 @@ export function forecast(B, f) {
   if (m.escape) return { text: `Slips toward the window (${f.slips} of ${m.escape})${f.slips >= m.escape - 1 ? ', and this time he gets away' : ''}.${then}`, harm: 0 };
   if (m.stone) return { text: `Drops ${['', 'one', 'two', 'three', 'four', 'five'][m.stone] || m.stone} stones down one column. Stone can\u2019t move: a match beside it cracks it, a second breaks it.${then}`, harm: 0 };
   if (m.all) { const hs = B.heroes.filter(alive); const each = hs.map((h) => `${h.short} ${Math.max(1, Math.round(f.attack * m.k) - armorOf(h))}`); return { text: `Strikes every hero: ${each.join(', ')}.${then}`, harm: 0 }; }
+  if (m.spreadNow) return { text: `The Wither spreads ${m.spreadNow} times at once.${then}`, harm: 0 };
   if (m.call) return { text: `Calls another of the taken to the line, while fewer than three stand.${then}`, harm: 0 };
   if (m.lay) return { text: `Lays ${['', 'one', 'two', 'three', 'four', 'five', 'six'][m.lay] || m.lay} Wither tiles on the board.${then}`, harm: 0 };
   const h = struckHero(B, !!m.back);
@@ -318,8 +343,8 @@ export function forecast(B, f) {
   const harm = Math.max(1, Math.round(f.attack * m.k) - armorOf(h));
   const who = m.back ? 'the hero at the back' : 'the front hero';
   if (m.steal) return { text: `Takes up to ${m.steal} of this battle\u2019s Crowns and strikes ${who}, now ${h.short}, for ${harm} harm.${then}`, harm, hero: h.id };
-  const ward = h.ward > 0 ? ` ${h.short}\u2019s keepsake will turn it aside.` : '';
-  return { text: `Strikes ${who}, now ${h.short}, for ${harm} harm.${ward}${then}`, harm: h.ward > 0 ? 0 : harm, hero: h.id };
+  const ward = B.wardTurns > 0 ? ' The Ward will turn it aside.' : h.ward > 0 ? ` ${h.short}\u2019s keepsake will turn it aside.` : '';
+  return { text: `Strikes ${who}, now ${h.short}, for ${harm} harm.${ward}${then}`, harm: B.wardTurns > 0 || h.ward > 0 ? 0 : harm, hero: h.id };
 }
 
 // ---------- the foes' turn, after their swap ----------
@@ -336,6 +361,7 @@ export function foesAct(B) {
     if (m.k) { const h = struckHero(B, !!m.back); if (h) act.hits.push(harmHero(B, h, Math.max(1, Math.round(f.attack * m.k) - armorOf(h)), m.heavy)); }
     if (m.lay) act.laid = layWither(B.board, m.lay, B.ai);
     if (m.stone) act.laid = layStone(B.board, m.stone, B.ai);
+    if (m.spreadNow) act.laid = spreadWither(B.board, B.ai, m.spreadNow);
     if (m.all) for (const h of B.heroes.filter(alive)) act.hits.push(harmHero(B, h, Math.max(1, Math.round(f.attack * m.k) - armorOf(h))));
     if (m.steal) { act.stole = Math.min(B.crowns, m.steal); B.crowns -= act.stole; }
     if (m.alarm) { act.alarm = true; B.over = 'lost'; B.lostWhy = 'alarm'; }
@@ -357,8 +383,11 @@ export function foesAct(B) {
   // creep slowly, later ones faster (tuned with bot runs, 24 Dec, after Eric found it too strong).
   B.foeTurns = (B.foeTurns || 0) + 1;
   const w = B.wither;
-  const spread = B.over || !w.spread || B.foeTurns % w.every ? [] : spreadWither(B.board, B.ai, w.spread);
+  // A siege's Wither grows: one more tile every `grow` foe turns.
+  const n = w.spread + (w.grow ? Math.floor(B.foeTurns / w.grow) : 0);
+  const spread = B.over || !w.spread || B.foeTurns % w.every ? [] : spreadWither(B.board, B.ai, n);
   for (const h of B.heroes) { if (h.guard > 0) h.guard--; if (h.cover > 0) h.cover--; }
+  if (B.wardTurns > 0) B.wardTurns--;
   // A guest acts once a round, on their own count.
   let guestAct = null;
   if (B.guest && !B.over) {
@@ -409,7 +438,7 @@ export function scoreMove(B, mv, who = B.turn) {
   return { score, harm, extra };
 }
 
-const FOE_SKILL = { rockgolem: 0.85, oldstone: 0.85, captain: 0.8, farmhand: 0.55, dockhand: 0.55, skirmisher: 0.75, seer: 0.7, golem: 0.85, guard: 0.6, watchman: 0.7, breck: 0.8, warcaller: 0.8, greatauger: 0.8 };
+const FOE_SKILL = { siegeseer: 0.8, rockgolem: 0.85, oldstone: 0.85, captain: 0.8, farmhand: 0.55, dockhand: 0.55, skirmisher: 0.75, seer: 0.7, golem: 0.85, guard: 0.6, watchman: 0.7, breck: 0.8, warcaller: 0.8, greatauger: 0.8 };
 export function chooseMove(B, who = B.turn, skill = null) {
   const moves = allMoves(B.board.grid);
   if (!moves.length) return null;
@@ -468,6 +497,8 @@ export function botCast(B) {
       if (a.id === 'lock' && witherCount(B.board.grid) < 3) continue;
       if (a.id === 'holdline' && B.heroes.some((x) => x.guard > 0)) continue;
       if (a.id === 'cover' && h.cover > 0) continue;
+      if (a.id === 'stars') continue; // the bot doesn't read the stars
+      if (a.id === 'ward' && (B.wardTurns > 0 || !B.foes.some((f) => alive(f) && f.left <= 1))) continue;
       if (a.id === 'tune' && (B.tune > 0 || B.heroes.filter(alive).every((x) => x.life > x.max * 0.7))) continue;
       // The bot sings only when it frees someone or the company is hurting, since the Song costs Memory.
       if (a.id === 'song') { const hurtNow = B.heroes.filter(alive).some((x) => x.life < x.max * 0.45); const t = B.foes.findIndex((f) => alive(f) && f.processed && f.life <= freeAt(f)); if (t < 0 && !hurtNow) continue; if (t >= 0) { const fx = cast(B, h.id, a.id, t); if (fx) { if (!fx.quick) endMove(B, false); return true; } } }
