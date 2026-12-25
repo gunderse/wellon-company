@@ -1231,7 +1231,7 @@ function intro(b, quiet = false) {
     ${(b.foes || []).length ? `<div class="foeline">${b.foes.map((id) => { const d = Bt.FOES[id]; return `<div class="fi"><img class="bigpic" src="${d.pic}" alt=""><b>${d.short}</b><span>${(d.moves || [d.move]).map((m) => `${m.name}: ${m.text}`).join('; then ')}, every ${d.move.every} turns</span></div>`; }).join('')}</div>` : ''}
     <p class="said"><img src="art/pt-ouldeon.webp" alt="">${b.intro}</p>
     <div class="partyline"><span class="lbl">Front to back${c.joined.length > 1 ? ': tap two heroes to swap places' : ''}</span>${C.lineFor(c, b).map((id, k) => `<button class="hchip swap ${party.includes(id) ? '' : 'rest'}" data-h="${id}"><img src="${Bt.HEROES[id].pic}" alt="">${Bt.HEROES[id].short}${party.includes(id) ? '' : '<i>rests</i>'}</button>`).join('')}</div>
-    ${c.grit[b.id] ? `<p class="learned">The company has learned these foes: they start with ${c.grit[b.id] * 5}% less Life.</p>` : ''}
+    ${c.grit[b.id] ? `<p class="learned">${gritLine(b, c.grit[b.id])}</p>` : ''}
     ${c.militia > 0 ? `<div class="militia"><img src="art/fg-militia.webp" alt=""><span><b>Militia</b> ${c.militia} freed ${c.militia > 1 ? 'folk wait' : 'person waits'} at the camp. One can come along: 1 more Armor for every hero this battle.</span><span class="step"><button class="ghost small" id="mminus" aria-label="Fewer">\u2212</button><b id="mnum">${Math.min(pendingMilitia, c.militia)}</b><button class="ghost small" id="mplus" aria-label="More">+</button></span></div>` : ''}
     ${b.road ? `<p class="learned">Mile ${b.road} \u00b7 farthest so far: ${c.road.best ? `mile ${c.road.best}` : 'none yet'}. Pays ${b.iron} Iron and ${b.purse} Crowns.</p>` : b.bounty ? `<p class="learned">Pays ${b.iron} Iron and ${b.purse} Crowns.</p>` : ''}
     <div class="row pinned">${btn('fight', c.won[b.id] ? 'Fight again' : 'Fight', 'primary gold')}${btn('tocamp', campAlert() ? 'Camp first <i class="dot"></i>' : 'Camp first', 'ghost')}</div>`, 'intro');
@@ -1250,6 +1250,12 @@ function intro(b, quiet = false) {
   on('fight', () => { hush(); start(b); });
   on('tocamp', () => { hush(); campScreen(() => intro(b)); });
   on('x', () => (b.road ? title() : b.bounty ? bountyBoard(C.CHAPTERS.find((ch) => ch.id === b.bounty)) : map()));
+}
+// What a lost battle taught the company, for its next try (balance pass, 25 Dec: a heist and a forgery learn too).
+function gritLine(b, g) {
+  if (b.type === 'heist') return `The company knows the house now: the alarm comes ${g} turn${g > 1 ? 's' : ''} later.`;
+  if (b.type === 'forgery') return `Pike has practised the hand: ${g} more move${g > 1 ? 's' : ''} for the forgery.`;
+  return `The company has learned these foes: they start with ${g * 5}% less Life.`;
 }
 // A forgery's list: each gem it needs, with how many so far.
 function goalTiles(need, got) {
@@ -1280,6 +1286,7 @@ function start(b, seed = null) {
 
 function rewardLine(g) {
   if (g.kind === 'iron') return `<span class="rw"><img src="art/ic-iron.webp" alt="">+${g.n} Iron</span>`;
+  if (g.kind === 'level') return `<span class="rw"><img src="${Bt.HEROES[g.hero].pic}" alt="">${Bt.HEROES[g.hero].short}: level ${g.level}${g.pick ? ', a choice waits at the camp' : ''}</span>`;
   if (g.kind === 'crowns') return `<span class="rw"><img src="art/gem-crown.webp" alt="">+${g.n} Crowns</span>`;
   if (g.kind === 'charm') return `<span class="rw"><img src="${charmIcon(g.id)}" alt="">${C.CHARMS[g.id].name}</span>`;
   if (g.kind === 'keepsake') return `<span class="rw"><img src="${keepsakeIcon(g.id)}" alt="">${C.KEEPSAKES[g.id].name}</span>`;
@@ -1298,6 +1305,8 @@ function finish() {
   let kept = null;
   if (!won) { sfx.lost(); S.losses++; kept = C.lose(c, b, B.crowns); S.crowns += kept.crowns; }
   const asides = C.afterBattle(c, { sung: B.sung, freed: B.freed });
+  const ups = C.gainXp(c, B.heroes.map((x) => x.id), b, won);
+  got.push(...ups.map((u) => ({ kind: 'level', ...u })));
   const newItems = got.filter((g) => g.kind === 'charm' || g.kind === 'keepsake');
   Save.save(S);
   const standing = B.heroes.filter(Bt.alive).length;
@@ -1324,7 +1333,7 @@ function finish() {
         : B.lostWhy === 'moves' ? 'The ink dried before the work was done. Try it again with a fresh page.'
         : kept && kept.roadEnd ? `The Long Road ends at mile ${kept.roadEnd} this time. The farthest the company has come is mile ${c.road.best || 0}.`
         : 'The company falls back to the camp to mend. Nothing is lost but the time.'}</p>
-      ${kept ? `<p class="learned">${kept.crowns ? `You keep ${kept.crowns} of the Crowns you picked up. ` : ''}${kept.learned ? `The company knows these foes better now: next time they start with ${kept.grit * 5}% less Life.` : kept.grit ? `These foes already start ${kept.grit * 5}% weaker, as weak as they get.` : ''}</p>` : ''}
+      ${kept ? `<p class="learned">${kept.crowns ? `You keep ${kept.crowns} of the Crowns you picked up. ` : ''}${kept.learned ? `Next time: ${gritLine(b, kept.grit)}` : kept.grit ? `${gritLine(b, kept.grit)} That is as far as it goes.` : ''}</p>` : ''}
       <div class="facts"><span>Moves <b>${B.turns}</b></span>${B.freed ? `<span>Freed <b>${B.freed}</b></span>` : ''}${won ? `<span>Crowns <b>+${B.crowns}</b></span>` : kept && kept.crowns ? `<span>Crowns kept <b>+${kept.crowns}</b></span>` : ''}<span>Standing <b>${standing} of ${B.heroes.length}</b></span></div>
       ${B.freed ? (got.push({ kind: 'militia', n: B.freed }), '') : ''}${got.length ? `<div class="rewards"><img class="chest" src="art/rw-chest.webp" alt="">${got.map(rewardLine).join('')}</div>` : ''}
       <div class="row pinned">${won ? btn('on', b.road ? `On to mile ${b.road + 1}` : 'Go on', 'primary gold') : btn('again', b.road ? 'Walk it again' : 'Try again', 'primary gold')}${won ? '' : btn('camp', 'Camp', 'ghost')}${b.road ? '' : btn('replay', 'Same board again', 'ghost')}</div>
@@ -1381,7 +1390,23 @@ function campAlert() {
   const forge = c.joined.some((id) => C.canForge(c, S.crowns, id, 'weapon') || C.canForge(c, S.crowns, id, 'armor'));
   const worn = (slot) => new Set(Object.values(c.gear).map((g) => g[slot]));
   const idle = c.charms.some((x) => C.CHARMS[x] && !worn('charm').has(x)) || c.keepsakes.some((x) => C.KEEPSAKES[x] && !worn('keepsake').has(x));
-  return forge || idle;
+  return forge || idle || c.joined.some((id) => C.pendingPick(c, id));
+}
+// A hero's level, and how far to the next, under the name on the sheet (the plan's levels; numbers are drafts).
+function levelLine(c, id) {
+  const xp = c.xp[id] || 0, L = C.heroLevel(c, id);
+  if (L >= C.LEVEL_MAX) return `<span class="lvl"><b>Level ${L}</b> \u00b7 the most there is</span>`;
+  const lo = C.XP_AT[L], hi = C.XP_AT[L + 1], pct = Math.round((100 * (xp - lo)) / (hi - lo));
+  return `<span class="lvl"><b>Level ${L}</b><i class="xpbar"><i style="width:${pct}%"></i></i><span>${hi - xp} to level ${L + 1}</span></span>`;
+}
+// At levels 5 and 10 a hero's ability takes one of two forms: Swift or Ready. The choice is kept for good.
+function pickPanel(c, id) {
+  const p = C.pendingPick(c, id); if (!p) return '';
+  const a = p.ability;
+  return `<div class="pickpanel"><b>Level ${p.at}: choose how ${a.name} grows</b>
+    <div class="row"><button class="pickform" data-at="${p.at}" data-form="swift"><img src="${a.icon}" alt=""><span><b>Swift</b>Costs ${Math.max(4, a.cost - 2)} mana instead of ${a.cost}.</span></button>
+    <button class="pickform" data-at="${p.at}" data-form="ready"><img src="${a.icon}" alt=""><span><b>Ready</b>Starts every battle with ${Math.ceil(a.cost / 2)} of its ${a.cost} mana.</span></button></div>
+    <span class="note">The choice is for good.</span></div>`;
 }
 // What forging a piece, or wearing a charm or keepsake, would change, before anything is spent or moved.
 function previewPanel(c, p) {
@@ -1452,12 +1477,13 @@ function campScreen(back = map, theme = false) {
   const sheet = `<div class="sheetgrid"><div class="sgl">
     <div class="linehead"><span>${reordering ? 'Tap two heroes to swap places' : 'The line, front to back'}</span>${line.length > 1 ? `<button class="ghost small ${reordering ? 'on' : ''}" id="reorder">${reordering ? 'Done' : 'Change order'}</button>` : ''}</div>
     <div class="pickers ${reordering ? 'reordering' : ''}">${line.map((id, k) => `<button class="hpick ${id === campHero && !reordering ? 'on' : ''} ${k >= 4 ? 'resting' : ''}" data-h="${id}"><img src="${H(id).pic}" alt=""><i class="pos">${k < 4 ? k + 1 : 'rest'}</i><span>${H(id).short}</span></button>`).join('')}</div>
-    <div class="sheethead"><img class="big" src="${h.pic}" alt=""><div><b class="hn">${h.name}</b><span class="role">${h.role}</span><span class="hcols">${h.colours.map((k) => `<img src="${gemIcon(k)}" alt="${KIND_NAMES[k]}">`).join('')} mana</span></div>
+    <div class="sheethead"><img class="big" src="${h.pic}" alt=""><div><b class="hn">${h.name}</b><span class="role">${h.role}</span><span class="hcols">${h.colours.map((k) => `<img src="${gemIcon(k)}" alt="${KIND_NAMES[k]}">`).join('')} mana</span>${levelLine(c, h.id)}</div>
       <div class="inline"><span>${lpos >= 4 ? 'Resting' : 'In line'}</span><b>${lpos + 1} of ${line.length}</b><span class="arrows"><button class="ghost small" id="fwd" aria-label="Move forward">\u25b2</button><button class="ghost small" id="bwd" aria-label="Move back">\u25bc</button></span></div></div>
     <p class="note leadnote">${lpos >= 4 ? `Four fight; ${h.short} rests at the camp. Move ${h.short} up to fight.` : lpos === 0 ? `${h.short} leads: the Blades strike with ${h.short}\u2019s Attack, and foes\u2019 Blades hit ${h.short} first.` : `${line[0] ? H(line[0]).short : ''} leads the line. Move ${h.short} up to lead.`}</p>
     <div class="stats4"><span>Life<b>${st.life}${plus(st.life, h.life)}</b></span><span>Armor<b>${st.armor}${plus(st.armor, h.armor)}</b></span><span>Attack<b>${st.attack}${plus(st.attack, h.attack)}</b></span><span>Magic<b>${st.magic}${plus(st.magic, 0)}</b></span></div>
     ${campHero === 'simonus' ? `<div class="memrow"><span>Memory</span><span class="memo big"><i style="width:${(100 * c.memory) / Bt.MEMORY_MAX}%"></i></span><b>${c.memory} of ${Bt.MEMORY_MAX}</b></div>` : ''}
-    <div class="abils">${h.abilities.map((a) => `<span class="ab"><img src="${a.icon}" alt=""><b>${a.name}</b><i>${a.cost}</i></span>`).join('')}</div>
+    ${pickPanel(c, h.id)}
+    <div class="abils">${h.abilities.map((a) => `<span class="ab"><img src="${a.icon}" alt=""><b>${a.name}</b><i>${Math.max(4, a.cost + ((st.costs || {})[a.id] || 0))}</i></span>`).join('')}</div>
     </div><div class="sgr">${slots}</div></div>`;
   dialog(`
     <button class="close" id="x" aria-label="Back"></button>
@@ -1505,6 +1531,7 @@ function campScreen(back = map, theme = false) {
   };
   if ($('fwd')) { $('fwd').disabled = lpos === 0; $('bwd').disabled = lpos === line.length - 1; }
   on('fwd', () => moveIn(-1));
+  overlay.querySelectorAll('.pickform').forEach((x) => x.addEventListener('click', () => { unlock(); if (C.choosePick(c, campHero, +x.dataset.at, x.dataset.form)) { Save.save(S); sfx.spark(); again(); } }));
   on('bwd', () => moveIn(1));
   on('done', () => { choosing = null; campPreview = null; reordering = false; back(); });
   on('x', () => { choosing = null; campPreview = null; reordering = false; back(); });

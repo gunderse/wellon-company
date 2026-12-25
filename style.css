@@ -705,3 +705,14 @@ body:not(.land) #heroes:has(.gcard) .hcard .name { font-size: 12.5px; letter-spa
 /* A computer's screen: dialogs read at a comfortable size instead of a phone's. */
 @media (min-width: 1200px) and (min-height: 800px) { .dlg:not(.title) { zoom: 1.25; } }
 @media (min-width: 1600px) and (min-height: 1000px) { .dlg:not(.title) { zoom: 1.45; } .dlg.title { zoom: 1.2; } }
+/* Levels (the plan's draft): the line under a hero's name, and the choice at levels 5 and 10. */
+.sheethead .lvl { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); margin-top: 3px; flex-wrap: wrap; }
+.sheethead .lvl b { color: var(--gold); font-size: 13px; }
+.xpbar { display: inline-block; width: 64px; height: 7px; border-radius: 4px; background: #2a1b12; box-shadow: inset 0 0 0 1px #6b4f2e; overflow: hidden; }
+.xpbar i { display: block; height: 100%; background: linear-gradient(90deg, #c9a24a, #ffe08a); }
+.pickpanel { width: 100%; display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 10px; border: 1.5px solid #c9a24a; background: rgba(60, 38, 14, 0.6); order: 3; }
+.pickpanel > b { font-family: Fell, serif; color: var(--gold); font-size: 15px; }
+.pickform { flex: 1 1 140px; display: flex; gap: 8px; align-items: center; text-align: left; padding: 6px 8px; border-radius: 8px; border: 1px solid #8a6a3a; background: #2a1b12; color: var(--ink); font: inherit; font-size: 12.5px; }
+.pickform img { width: 30px; height: 30px; border-radius: 6px; flex: none; } .pickform b { display: block; color: var(--gold); font-size: 14px; }
+/* A phone held sideways: the camp's line shows portraits and positions only, so names never sit on faces. */
+@media (max-height: 520px) and (orientation: landscape) { .pickers .hpick { flex-direction: column; } .pickers .hpick span { display: none; } }

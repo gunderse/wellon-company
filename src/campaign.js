@@ -250,7 +250,7 @@ export const CHAPTERS = [
       { id: 'c6b4', name: 'The lamp room', foes: ['farmhand', 'farmhand', 'rockgolem'], at: [78, 46], iron: 6, hp: 1.9, guest: 'alance', keepsake: 'lamp',
         intro: 'Miners, taken by the Wither down in the dark, and a golem driving them. With Simonus in the line, the miners can be freed.',
         after: 'The freed miners gave the company a lamp from the lamp room, the one that had never once gone out.' },
-      { id: 'c6b5', name: 'The Old Stone', foes: ['oldstone', 'rockgolem'], at: [53, 23], iron: 8, boss: true, hp: 1.35, guest: 'alance',
+      { id: 'c6b5', name: 'The Old Stone', foes: ['oldstone', 'rockgolem'], at: [53, 23], iron: 8, boss: true, hp: 1.6, guest: 'alance',
         won: 'The Old Stone breaks apart in the deepest gallery, and the mine falls quiet.',
         intro: 'At the bottom of the deep seam waits the oldest golem of all. It drops stone, it shakes the whole company, and it strikes hard. The light shines upon us today.',
         after: '' },
@@ -281,7 +281,7 @@ export const CHAPTERS = [
       { id: 'c7b4', name: 'The Ward-Stone', type: 'siege', foes: ['seer', 'seer', 'skirmisher'], at: [80, 47], iron: 7, hp: 1.25, startWither: 18, grow: 4, keepsake: 'wardchip',
         intro: 'The Augers have reached the courtyard and are greying the ground around the Ward-Stone itself.',
         after: 'A chip had broken from the Ward-Stone in the fighting. Eryss pressed it into Erwin\u2019s hand. \u201cIt still remembers what it\u2019s for,\u201d she said.' },
-      { id: 'c7b5', name: 'The Siege-Seer', type: 'siege', foes: ['siegeseer', 'skirmisher'], at: [62, 22], iron: 9, boss: true, hp: 1.0, startWither: 12, grow: 4,
+      { id: 'c7b5', name: 'The Siege-Seer', type: 'siege', foes: ['siegeseer', 'skirmisher'], at: [62, 22], iron: 9, boss: true, hp: 1.2, startWither: 12, grow: 4,
         won: 'The Siege-Seer falls on the causeway, and the grey on the rock begins to go back down.',
         intro: 'The old seer who leads the siege. Ash, a grey tide, and talons. The light shines upon us today.',
         after: '' },
@@ -312,7 +312,7 @@ export const CHAPTERS = [
       { id: 'c8b4', name: 'The gatehouse', foes: ['ironclad', 'mender', 'ironclad'], at: [86, 47], iron: 8, hp: 1.0, keepsake: 'seal',
         intro: 'The gatehouse, with a mender behind its ironclads, putting them back together as fast as the company knocks them down.',
         after: 'On the gatehouse table lay the garrison\u2019s seal. The Fox pocketed it before anyone could tell him not to.' },
-      { id: 'c8b5', name: 'Andanna', foes: ['andanna'], at: [50, 23], iron: 10, boss: true, hp: 1.0,
+      { id: 'c8b5', name: 'Andanna', foes: ['andanna'], at: [50, 23], iron: 10, boss: true, hp: 1.25,
         won: 'Andanna falls back through the eastern gate, and the garrison is left without orders.',
         intro: 'Andanna, Dreid\u2019s officer, holds the last gate, with the garrison\u2019s hounds to hand. The light shines upon us today.',
         after: '' },
@@ -340,11 +340,11 @@ export const CHAPTERS = [
       { id: 'c9b3', name: 'The seers\u2019 ring', type: 'siege', foes: ['seer', 'skirmisher', 'mender'], at: [64, 76], iron: 10, hp: 0.75, startWither: 16, grow: 5,
         intro: 'Seers keeping the grey thick around Dreid\u2019s camp, with a mender behind them.',
         after: 'Through the thinning grey the company could see a light ahead: gold, and cold.' },
-      { id: 'c9b4', name: 'Dreid', foes: ['dreid'], at: [79, 46], iron: 12, boss: true, hp: 1.0, guest: 'ouldeon',
+      { id: 'c9b4', name: 'Dreid', foes: ['dreid'], at: [79, 46], iron: 12, boss: true, hp: 1.1, guest: 'ouldeon',
         won: 'Dreid\u2019s cloak hangs in rags, and Dreid falls back into the grey toward something very large.',
         intro: 'Dreid, in a cloak of gold that turns every Blade. Match five Lantern gems to tear it for three foe turns. Abilities strike through it, and Blades bite deeper while it hangs torn. Ouldeon has left his chair for this one.',
         after: 'The ground began to shake, slowly, the way it does when something is walking that should not be able to.' },
-      { id: 'c9b5', name: 'Vile', foes: ['vile'], at: [50, 26], iron: 15, boss: true, hp: 1.0, guest: 'alance',
+      { id: 'c9b5', name: 'Vile', foes: ['vile'], at: [50, 26], iron: 15, boss: true, hp: 1.3, guest: 'alance',
         won: 'Vile is driven off, back into the grey, and Dreid with it. The Wither front breaks.',
         intro: 'Vile, in hydrium armor eight points thick. Every three Tide gems matched crack a point of it. Alance has come to help. Vile cannot be killed tonight, only driven off. The light shines upon us today.',
         after: '' },
@@ -371,6 +371,8 @@ export function blankCamp() {
     charms: [], // charms found, worn or not
     keepsakes: [],
     seen: [], // story pages already read: 'c1:intro', 'c1b2:after', ...
+    xp: {}, // hero id -> experience
+    picks: {}, // hero id -> { 5: 'swift' | 'ready', 10: ... }: the choice made at levels 5 and 10
     bounties: {}, // chapter id -> bounties won there
     road: { at: 1, best: 0 }, // the Long Road: the mile the company is on, and the farthest it has come
   };
@@ -398,6 +400,12 @@ export function checkCamp(c) {
   if (Array.isArray(c.order)) { const o = [...new Set(c.order.filter((x) => ids.has(x)))]; for (const x of out.order) if (!o.includes(x)) o.push(x); out.order = o; }
   if (Array.isArray(c.charms)) out.charms = [...new Set(c.charms.filter((x) => typeof x === 'string' && (CHARMS[x] || ITEM_ID.test(x))))];
   if (Array.isArray(c.keepsakes)) out.keepsakes = [...new Set(c.keepsakes.filter((x) => typeof x === 'string' && (KEEPSAKES[x] || ITEM_ID.test(x))))];
+  if (c.xp && typeof c.xp === 'object') for (const [k, v] of Object.entries(c.xp)) if (/^[a-z]{2,20}$/.test(k) && n(v, 1e7) !== null) out.xp[k] = n(v, 1e7);
+  if (c.picks && typeof c.picks === 'object') for (const [k, v] of Object.entries(c.picks)) {
+    if (!/^[a-z]{2,20}$/.test(k) || !v || typeof v !== 'object') continue;
+    const p = {}; for (const L of PICK_AT) if (['swift', 'ready'].includes(v[L])) p[L] = v[L];
+    if (Object.keys(p).length) out.picks[k] = p;
+  }
   if (c.bounties && typeof c.bounties === 'object') for (const [k, v] of Object.entries(c.bounties)) if (/^c\d{1,2}$/.test(k) && n(v, 1e6) !== null) out.bounties[k] = n(v, 1e6);
   if (c.road && typeof c.road === 'object') { if (n(c.road.at, 1e4) >= 1) out.road.at = n(c.road.at, 1e4); if (n(c.road.best, 1e4) !== null) out.road.best = n(c.road.best, 1e4); }
   if (Array.isArray(c.seen)) out.seen = [...new Set(c.seen.filter((x) => typeof x === 'string' && x.length < 40))].slice(-600);
@@ -420,6 +428,10 @@ export function checkCamp(c) {
 // ---------- what the camp works out ----------
 // A hero's stats with their gear on: Life, Armor, Attack and Magic, plus the small rule changes.
 export function heroStats(id, camp) {
+  const base = gearStats(id, camp), L = levelStats(id, camp);
+  return { ...base, life: base.life + L.life, attack: base.attack + L.attack, magic: base.magic + L.magic, mana: base.mana + L.mana, costs: L.costs, level: L.level };
+}
+function gearStats(id, camp) {
   const H = HEROES[id], g = (camp && camp.gear[id]) || { weapon: 0, armor: 0, charm: null, keepsake: null };
   const ch = g.charm ? CHARMS[g.charm] : {}, ks = g.keepsake ? KEEPSAKES[g.keepsake] : {}, ar = ARMOR_BONUS[g.armor || 0];
   // A keepsake's mana or Magic adds to a charm's.
@@ -563,10 +575,10 @@ export function bountiesFor(camp, ch) {
   const won = camp.bounties[ch.id] || 0, i = CHAPTERS.indexOf(ch);
   return [0, 1].map((j) => {
     const n = won + j, r = rng(hashId(ch.id) + n * 7919);
-    const foes = Array.from({ length: 2 + (r() < 0.5 ? 1 : 0) }, () => pick(pool, r));
+    const foes = Array.from({ length: 3 }, () => pick(pool, r));
     return {
       id: `${ch.id}x${j}`, bounty: ch.id, n, name: `Bounty: ${[...new Set(foes.map((id) => FOES[id].short))].join(', ')}`, foes,
-      hp: +(hp * (1 + 0.08 * Math.min(n, 6))).toFixed(2), iron: BOUNTY_IRON + Math.floor(i / 3), purse: 20 + 6 * i + 4 * Math.min(n, 6),
+      hp: +(hp * 1.5 * (1 + 0.08 * Math.min(n, 6))).toFixed(2), iron: BOUNTY_IRON + Math.floor(i / 3), purse: 20 + 6 * i + 4 * Math.min(n, 6),
       intro: `Posted by ${pick(BOUNTY_WHO, r)}: ${pick(BOUNTY_WHAT, r)}. Win it for Iron and Crowns; the tale waits for no one here.`,
     };
   });
@@ -574,7 +586,7 @@ export function bountiesFor(camp, ch) {
 // The Long Road opens once Vile is driven off: one battle after another, the Wither heavier at every mile,
 // with a boss every fifth mile. A fall ends the walk; the farthest mile is kept.
 export const roadOpen = (camp) => !!camp.won.c9b5;
-const ROAD_BOSSES = ['greatauger', 'warcaller', 'captain', 'oldstone', 'siegeseer', 'andanna'];
+const ROAD_BOSSES = ['greatauger', 'warcaller', 'oldstone', 'siegeseer', 'andanna', 'dreid'];
 export function roadBattle(camp) {
   const k = camp.road.at || 1, r = rng(0x5eed + k * 104729);
   const pool = [...new Set(CHAPTERS.flatMap((ch) => ch.battles.flatMap((b) => b.foes || [])))].filter(fieldFoe);
@@ -582,9 +594,56 @@ export function roadBattle(camp) {
   const foes = boss ? [ROAD_BOSSES[(k / 5 - 1) % ROAD_BOSSES.length], pick(pool, r)] : Array.from({ length: 2 + (r() < 0.6 ? 1 : 0) }, () => pick(pool, r));
   return {
     id: `road${k}`, road: k, name: `Long Road, mile ${k}`, type: 'siege', foes, boss,
-    startWither: Math.min(22, 4 + Math.round(1.5 * k)), grow: Math.max(3, 8 - Math.floor(k / 3)), hp: +((0.6 + 0.05 * k) * (boss ? 0.8 : 1)).toFixed(2),
+    startWither: Math.min(22, 4 + Math.round(1.5 * k)), grow: Math.max(3, 8 - Math.floor(k / 3)), hp: +((0.6 + 0.05 * k + 0.025 * Math.max(0, k - 12)) * (boss ? 0.6 : 1)).toFixed(2),
     iron: 1 + Math.floor(k / 3), purse: 10 + 5 * k,
     intro: k === 1 ? 'The Long Road: one battle after another, the Wither heavier at every mile, a boss every fifth. A fall ends the walk, and the farthest mile is kept.'
       : boss ? `Mile ${k}. Something big is waiting on the road.` : `Mile ${k}. The grey is thicker here.`,
   };
+}
+
+// ---------- levels (the plan: battles give experience; each level adds stats; levels 5 and 10 open a choice) ----------
+// Every number and name here is a draft. A level adds Life in step with the hero's own (Erwin gains most);
+// every fourth level adds a point of Attack, every fifth a point of Magic. At level 5 the hero's first
+// ability, and at 10 the second, takes one of two forms: Swift (costs 2 less mana) or Ready (the hero starts
+// each battle with half that ability's mana).
+export const XP_AT = [0, 0, 40, 100, 180, 280, 400, 540, 700, 880, 1080, 1300]; // the experience each level needs
+export const LEVEL_MAX = XP_AT.length - 1;
+export const PICK_AT = [5, 10];
+export const levelOf = (xp = 0) => { let L = 1; while (L < LEVEL_MAX && xp >= XP_AT[L + 1]) L++; return L; };
+export const heroLevel = (camp, id) => levelOf((camp && camp.xp && camp.xp[id]) || 0);
+export function levelStats(id, camp) {
+  const H = HEROES[id], L = heroLevel(camp, id), up = L - 1;
+  const out = { level: L, life: Math.round(H.life / 40) * up, attack: Math.floor(up / 4), magic: Math.floor(L / 5), mana: 0, costs: {} };
+  const picks = (camp && camp.picks && camp.picks[id]) || {};
+  PICK_AT.forEach((at, k) => {
+    const a = H.abilities[k]; if (!a || L < at || !picks[at]) return;
+    if (picks[at] === 'swift') out.costs[a.id] = -2;
+    else out.mana += Math.ceil(a.cost / 2);
+  });
+  return out;
+}
+// The choice waiting at level 5 or 10 for a hero, if any: { at, ability }.
+export function pendingPick(camp, id) {
+  const L = heroLevel(camp, id), picks = (camp.picks && camp.picks[id]) || {};
+  for (const [k, at] of PICK_AT.entries()) if (L >= at && !picks[at]) return { at, ability: HEROES[id].abilities[k] };
+  return null;
+}
+export function choosePick(camp, id, at, form) {
+  if (!PICK_AT.includes(at) || !['swift', 'ready'].includes(form) || heroLevel(camp, id) < at) return false;
+  camp.picks[id] = { ...(camp.picks[id] || {}), [at]: form };
+  return true;
+}
+// Experience after a battle: the four who fought take it all, those resting a third, a lost battle a third
+// of that. Returns who went up a level, for the screen.
+export function gainXp(camp, party, b, won) {
+  const ch = chapterOf(b), i = ch ? CHAPTERS.indexOf(ch) : b.road ? Math.min(8, 4 + Math.floor(b.road / 3)) : b.bounty ? CHAPTERS.findIndex((c) => c.id === b.bounty) : 0;
+  const base = Math.round((8 + 2 * Math.max(0, i)) * (b.boss ? 1.5 : 1) * (won ? 1 : 1 / 3));
+  const ups = [];
+  for (const id of camp.joined) {
+    const before = heroLevel(camp, id);
+    camp.xp[id] = (camp.xp[id] || 0) + (party.includes(id) ? base : Math.round(base / 3));
+    const after = heroLevel(camp, id);
+    if (after > before) ups.push({ hero: id, level: after, pick: PICK_AT.some((at) => before < at && after >= at) });
+  }
+  return ups;
 }

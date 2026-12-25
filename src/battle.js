@@ -2,7 +2,7 @@
 // against up to three foes. Every name, number and line here is Claude's draft for Eric to change.
 import { SIZE, EMBER, OAK, TIDE, LANTERN, SHADE, BLADE, CROWN, WITHER, COLOURS, newBoard, step, allMoves, swapCells, swapMatches, reshuffle, hasMove, lookahead, rng, removeCells, spreadWither, layWither, layLocks, layStone, layColumn, witherCount, dealRow, nextRow } from './board.js';
 
-export const VERSION = '0.13.0';
+export const VERSION = '0.14.0';
 export const MANA_MAX = 16;
 // Once a third of the board is grey, every colour match gives half the mana.
 export const CHOKE = Math.ceil((SIZE * SIZE) / 3);
@@ -187,7 +187,9 @@ export function newBattle({ seed = 1, fight = 0, party = PARTY, level = 'steady'
   const heroes = party.map((id) => {
     const H = HEROES[id], st = stats ? stats(id) : {};
     const life = st.life ?? H.life;
-    return { ...H, life, max: life, attack: st.attack ?? H.attack, armor: (st.armor ?? H.armor) + militia, magic: st.magic ?? 0,
+    // A level's Swift pick makes one ability cheaper (the camp's heroStats says which).
+    const abilities = H.abilities.map((a) => (st.costs && st.costs[a.id] ? { ...a, cost: Math.max(4, a.cost + st.costs[a.id]) } : a));
+    return { ...H, abilities, life, max: life, attack: st.attack ?? H.attack, armor: (st.armor ?? H.armor) + militia, magic: st.magic ?? 0,
       mana: Math.min(MANA_MAX, st.mana || 0), ward: st.ward || 0, guard: 0, cover: 0 };
   });
   // A keepsake can put every foe's first move off a turn (the garrison's seal).
@@ -195,7 +197,9 @@ export function newBattle({ seed = 1, fight = 0, party = PARTY, level = 'steady'
   const foes = (F.foes || []).map((id, i) => {
     const d = FOES[id], life = Math.round(d.life * hp);
     // Moves start staggered so they don't all land on the same turn.
-    return { ...d, key: id + i, max: life, life, move: d.move, step: 0, left: d.move.every + i + delay, sped: false, slips: 0 };
+    // A heist's alarm comes later on Gentle and after each loss there, sooner on Hard (balance pass, 25 Dec).
+    const late = d.move.alarm ? Math.max(0, ({ gentle: 4, steady: 2, hard: 0 }[level] ?? 2) + Math.min(3, grit)) : 0;
+    return { ...d, key: id + i, max: life, life, move: d.move, step: 0, left: d.move.every + i + delay + late, sped: false, slips: 0 };
   });
   const wither = { spread: F.spread ?? WITHER_PACE.spread, every: F.spreadEvery ?? WITHER_PACE.every, grow: F.grow || 0 };
   const board = newBoard(seed), setup = rng(seed ^ 0x51ed);
@@ -203,7 +207,8 @@ export function newBattle({ seed = 1, fight = 0, party = PARTY, level = 'steady'
   if (F.heist) layLocks(board, F.heist.locks, setup);
   if (!hasMove(board.grid)) reshuffle(board);
   // A forgery has no foes: a list of gems to match before the moves run out.
-  const goal = F.goal ? { need: { ...F.goal.need }, got: Object.fromEntries(Object.keys(F.goal.need).map((k) => [k, 0])), left: F.goal.moves } : null;
+  // A forgery gives more moves on Gentle and after each loss there, fewer on Hard (balance pass, 25 Dec).
+  const goal = F.goal ? { need: { ...F.goal.need }, got: Object.fromEntries(Object.keys(F.goal.need).map((k) => [k, 0])), left: F.goal.moves + ({ gentle: 3, steady: 0, hard: -2 }[level] || 0) + Math.min(3, grit) } : null;
   if (goal && goal.need[WITHER] && F.startWither) goal.need[WITHER] = F.startWither;
   const heist = F.heist ? { locks: F.heist.locks, got: 0 } : null;
   return { seed, level, fight, battle: F, type: F.type || 'fight', goal, heist, lostWhy: null, wither, foeTurns: 0, board, heroes, foes, target: 0, turn: 'hero', crowns: 0, over: null, turns: 0, ai: rng(seed ^ 0x9e3779b9), log: { casts: {}, harm: {} },
