@@ -154,8 +154,8 @@ export const CHAPTERS = [
         goal: { need: { 2: 15, 3: 12, 7: 8 }, moves: 18 },
         intro: 'Sailing papers, and the old ones are blotted grey. Match Tide and Lantern, and clear every grey blot, before the moves run out.',
         after: 'Galley read the new papers over Pike\u2019s shoulder, then tucked her own quill into his coat. \u201cYou\u2019ll want this more than me,\u201d she said.', keepsake: 'quill' },
-      { id: 'c3b4', name: 'The harbour at night', foes: ['golem', 'seer'], at: [86, 71], iron: 4, hp: 1.3,
-        intro: 'Something nine feet tall walked out of the water and onto the quay, with an Auger riding its shoulder.',
+      { id: 'c3b4', name: 'The harbour at night', foes: ['golem', 'seer'], at: [86, 71], iron: 4, hp: 1.3, guest: 'galley',
+        intro: 'Something nine feet tall walked out of the water and onto the quay, with an Auger riding its shoulder. Galley has come ashore from the Wren with a boarding hook.',
         after: 'The golem went back into the sea in pieces.' },
       { id: 'c3b5', name: 'The customs house', foes: ['golem', 'skirmisher', 'seer'], at: [50, 22], iron: 5, boss: true, hp: 1.2,
         won: 'Stone, feathers and ash lie across the customs house floor, and the Wren\u2019s papers are stamped.',
@@ -210,8 +210,8 @@ export const CHAPTERS = [
       { id: 'c5b1', name: 'The hill road', foes: ['farmhand', 'farmhand', 'seer'], at: [22, 84], iron: 4, hp: 1.9, joins: 'simonus',
         intro: 'The taken are on the hill road, and the Keepers\u2019 gate is shut. Get the company up to it.',
         after: 'At the gate a bard in a travel-stained cloak was waiting for them, lute in hand. \u201cYou don\u2019t have to strike them down,\u201d said Simonus. \u201cLet me show you.\u201d' },
-      { id: 'c5b2', name: 'The tenant fields', foes: ['farmhand', 'farmhand', 'farmhand'], at: [24, 62], iron: 4, hp: 2.0,
-        intro: 'Farmers who worked the Keepers\u2019 fields, every one of them taken. With Simonus in the line, one of the taken who is beaten is freed, not felled, and the freed come to the camp as militia.',
+      { id: 'c5b2', name: 'The tenant fields', foes: ['farmhand', 'farmhand', 'farmhand'], at: [24, 62], iron: 4, hp: 2.0, guest: 'gerren',
+        intro: 'Farmers who worked the Keepers\u2019 fields, every one of them taken. With Simonus in the line, one of the taken who is beaten is freed, not felled, and the freed come to the camp as militia. Keeper Gerren has brought a pot of tea.',
         after: 'Three farmers sat in the grass, blinking at the sky like people woken from a long sleep. They asked for something to do. Erwin found them pitchforks.' },
       { id: 'c5b3', name: 'The bell tower', foes: ['skirmisher', 'farmhand', 'seer'], at: [66, 62], iron: 5, hp: 1.9, startWither: 16,
         intro: 'Augers have taken the bell tower, and they are greying the ground around it.',
@@ -374,6 +374,7 @@ export function blankCamp() {
     xp: {}, // hero id -> experience
     picks: {}, // hero id -> { 5: 'swift' | 'ready', 10: ... }: the choice made at levels 5 and 10
     bounties: {}, // chapter id -> bounties won there
+    playtest: false, // Settings' Playtest switch: everything open
     road: { at: 1, best: 0 }, // the Long Road: the mile the company is on, and the farthest it has come
   };
 }
@@ -407,6 +408,7 @@ export function checkCamp(c) {
     if (Object.keys(p).length) out.picks[k] = p;
   }
   if (c.bounties && typeof c.bounties === 'object') for (const [k, v] of Object.entries(c.bounties)) if (/^c\d{1,2}$/.test(k) && n(v, 1e6) !== null) out.bounties[k] = n(v, 1e6);
+  if (typeof c.playtest === 'boolean') out.playtest = c.playtest;
   if (c.road && typeof c.road === 'object') { if (n(c.road.at, 1e4) >= 1) out.road.at = n(c.road.at, 1e4); if (n(c.road.best, 1e4) !== null) out.road.best = n(c.road.best, 1e4); }
   if (Array.isArray(c.seen)) out.seen = [...new Set(c.seen.filter((x) => typeof x === 'string' && x.length < 40))].slice(-600);
   if (c.gear && typeof c.gear === 'object') for (const id of Object.keys(out.gear)) {
@@ -448,12 +450,13 @@ function gearStats(id, camp) {
 
 // A chapter opens once the one before it is done; inside it, battles open one after another.
 export const chapterDone = (camp, ch = CHAPTERS[0]) => ch.battles.every((b) => camp.won[b.id]);
-export const chapterOpen = (camp, ch) => { const i = CHAPTERS.indexOf(ch); return i <= 0 || chapterDone(camp, CHAPTERS[i - 1]); };
+// The Playtest switch in Settings opens every chapter and battle (the plan, as in Defend the Realm).
+export const chapterOpen = (camp, ch) => { const i = CHAPTERS.indexOf(ch); return i <= 0 || !!camp.playtest || chapterDone(camp, CHAPTERS[i - 1]); };
 export const isOpen = (camp, b) => {
   const ch = chapterOf(b);
   if (!chapterOpen(camp, ch)) return false;
   const i = ch.battles.indexOf(b);
-  return i === 0 || !!camp.won[ch.battles[i - 1].id];
+  return i === 0 || !!camp.playtest || !!camp.won[ch.battles[i - 1].id];
 };
 export const nextBattle = (camp, ch = null) => (ch ? ch.battles : CHAPTERS.flatMap((c) => c.battles)).find((b) => !camp.won[b.id] && isOpen(camp, b)) || null;
 // The chapter to show: the one with the next battle, or the last one.
@@ -585,7 +588,7 @@ export function bountiesFor(camp, ch) {
 }
 // The Long Road opens once Vile is driven off: one battle after another, the Wither heavier at every mile,
 // with a boss every fifth mile. A fall ends the walk; the farthest mile is kept.
-export const roadOpen = (camp) => !!camp.won.c9b5;
+export const roadOpen = (camp) => !!camp.won.c9b5 || !!camp.playtest;
 const ROAD_BOSSES = ['greatauger', 'warcaller', 'oldstone', 'siegeseer', 'andanna', 'dreid'];
 export function roadBattle(camp) {
   const k = camp.road.at || 1, r = rng(0x5eed + k * 104729);

@@ -508,7 +508,7 @@ body.land .goalcard { width: var(--side); }
 .lockicon { display: inline-block; width: 22px; height: 22px; border-radius: 6px; background: radial-gradient(circle at 50% 60%, #3a2208 18%, transparent 20%), linear-gradient(#e8c86a, #b07f24); box-shadow: 0 0 0 1.5px #3a2208; margin: 0 2px 0 4px; }
 
 /* Eric's painted backdrops: Dove's Landing behind the board, the camp at night behind the camp. */
-body[data-screen="battle"] #bg { background-image: url(art/bg-c1.webp); filter: blur(3px) brightness(0.5) saturate(0.9); }
+body[data-screen="battle"] #bg { background-image: var(--battlebg, url(art/bg-c1.webp)); filter: blur(3px) brightness(0.5) saturate(0.9); }
 body[data-screen="camp"] #overlay { background: url(art/bg-camp.webp) center / cover; }
 body[data-screen="camp"] #overlay::before { background: rgba(10, 6, 3, 0.35); }
 .dlg.end .laurel { width: 120px; margin: -10px 0 -64px; opacity: 0.9; pointer-events: none; }
@@ -716,3 +716,9 @@ body:not(.land) #heroes:has(.gcard) .hcard .name { font-size: 12.5px; letter-spa
 .pickform img { width: 30px; height: 30px; border-radius: 6px; flex: none; } .pickform b { display: block; color: var(--gold); font-size: 14px; }
 /* A phone held sideways: the camp's line shows portraits and positions only, so names never sit on faces. */
 @media (max-height: 520px) and (orientation: landscape) { .pickers .hpick { flex-direction: column; } .pickers .hpick span { display: none; } }
+/* A guest's card shares the left column on a tablet: the heroes' details get a little shorter to make room. */
+@media (min-width: 1000px) and (min-height: 780px) {
+  body.land[data-guest="1"] .hcard .role { display: none; }
+  body.land[data-guest="1"] .hcard .more { gap: 2px; margin-top: 2px; padding-top: 4px; }
+  body.land[data-guest="1"] .hcard .ha img { width: 18px; height: 18px; }
+}

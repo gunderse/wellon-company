@@ -2,7 +2,7 @@
 // against up to three foes. Every name, number and line here is Claude's draft for Eric to change.
 import { SIZE, EMBER, OAK, TIDE, LANTERN, SHADE, BLADE, CROWN, WITHER, COLOURS, newBoard, step, allMoves, swapCells, swapMatches, reshuffle, hasMove, lookahead, rng, removeCells, spreadWither, layWither, layLocks, layStone, layColumn, witherCount, dealRow, nextRow } from './board.js';
 
-export const VERSION = '0.14.0';
+export const VERSION = '0.15.0';
 export const MANA_MAX = 16;
 // Once a third of the board is grey, every colour match gives half the mana.
 export const CHOKE = Math.ceil((SIZE * SIZE) / 3);
@@ -167,6 +167,11 @@ export const GUESTS = {
   alance: { id: 'alance', name: 'Alance', pic: 'art/pt-alance.webp', every: 5, harm: 24, move: 'Full Size', text: 'grows from raven to horse size and comes down on the front foe, whatever its Armor' },
   // Ouldeon in the finale: White Sun, the spell from the novel, frees every one of the taken [Novel]; with none
   // standing, its light mends the company (the plan's draft).
+  // Galley Laas, first mate of the Wren [Bible]; she hooks a foe off its stride (the plan's draft). Stand-in
+  // picture: her quill keepsake, until her portrait is painted.
+  galley: { id: 'galley', name: 'Galley', pic: 'art/ks-quill.webp', every: 4, harm: 14, delay: 1, move: 'Boarding Hook', text: 'hooks the front foe for 14 and drags its move a turn later' },
+  // Keeper Gerren, who poured The Fox his tea [Bible]: A Pot of Tea mends the company (the plan's draft).
+  gerren: { id: 'gerren', name: 'Keeper Gerren', pic: 'art/ks-teatin.webp', every: 5, mend: 14, mendOnly: true, move: 'A Pot of Tea', text: 'pours for everyone: every hero is mended for 14' },
   ouldeon: { id: 'ouldeon', name: 'Ouldeon', pic: 'art/pt-ouldeon.webp', every: 7, frees: true, mend: 12, move: 'White Sun', text: 'frees every one of the taken who stands, or, with none, mends every hero for 12' },
 };
 export const FIGHTS = [
@@ -472,7 +477,13 @@ export function foesAct(B) {
       for (const o of taken) free(B, o);
       guestAct = { guest: B.guest.id, freed: taken.map((o) => o.key), healed: taken.length ? [] : heal(B, B.guest.mend) };
       B.guest.left = B.guest.every; checkOver(B);
-    } else if (B.guest.left <= 0 && f) { guestAct = { guest: B.guest.id, foe: f.key, harm: hurt(B, f, B.guest.harm, 'guest') }; B.guest.left = B.guest.every; checkOver(B); }
+    } else if (B.guest.left <= 0 && f && B.guest.mendOnly) {
+      guestAct = { guest: B.guest.id, freed: [], healed: heal(B, B.guest.mend) }; B.guest.left = B.guest.every;
+    } else if (B.guest.left <= 0 && f) {
+      guestAct = { guest: B.guest.id, foe: f.key, harm: hurt(B, f, B.guest.harm, 'guest') };
+      if (B.guest.delay && alive(f)) f.left += B.guest.delay;
+      B.guest.left = B.guest.every; checkOver(B);
+    }
   }
   // Simonus's Campfire Tune: a little mending after each foe turn, three times.
   let healed = [];

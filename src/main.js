@@ -257,19 +257,36 @@ function drawLock(x, y, r) {
   ctx.fillStyle = '#3a2208'; ctx.beginPath(); ctx.arc(x, y + r * 0.08, r * 0.17, 0, Math.PI * 2); ctx.fill(); ctx.fillRect(x - r * 0.07, y + r * 0.1, r * 0.14, r * 0.35);
   ctx.restore();
 }
+const TRAYS = {
+  c1: { top: '#6b4528', bottom: '#3d2614', rim: '#c9a24a', well: '#1e130b' },
+  c2: { top: '#4a3426', bottom: '#241811', rim: '#9a7a4a', well: '#17100b', grain: 'rgba(0,0,0,0.18)', step: 9, wave: 2 },
+  c3: { top: '#5c6468', bottom: '#2e3639', rim: '#b8a27a', well: '#14191b', grain: 'rgba(255,255,255,0.06)', step: 14 },
+  c4: { top: '#4d2f22', bottom: '#2a1610', rim: '#e0b858', well: '#1a0e09' },
+  c5: { top: '#6f6656', bottom: '#3c362c', rim: '#c9a24a', well: '#1c1914', grain: 'rgba(0,0,0,0.12)', step: 18 },
+  c6: { top: '#545257', bottom: '#2a292d', rim: '#a89a80', well: '#151417', grain: 'rgba(0,0,0,0.2)', step: 11, wave: 3 },
+  c7: { top: '#6a6e78', bottom: '#34373f', rim: '#d6dbe4', well: '#171920', grain: 'rgba(255,255,255,0.05)', step: 16 },
+  c8: { top: '#4b4440', bottom: '#26211e', rim: '#8f8a84', well: '#141110', grain: 'rgba(0,0,0,0.25)', step: 22 },
+  c9: { top: '#77736c', bottom: '#3b3934', rim: '#b9b4aa', well: '#1b1a18', grain: 'rgba(0,0,0,0.16)', step: 7, wave: 4 },
+};
+let tray = TRAYS.c1;
+// Which chapter a battle belongs to: its own, a bounty's place, or the Wither front for the Long Road.
+const battleChapter = (b) => C.chapterOf(b) || (b.bounty ? C.CHAPTERS.find((x) => x.id === b.bounty) : b.road ? C.CHAPTERS[C.CHAPTERS.length - 1] : null) || C.CHAPTERS[0];
 function roundRect(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, r) : ctx.rect(x, y, w, h); }
 function draw() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, cw, ch);
-  // Tray of carved oak with a brass rim.
+  // The tray changes with the chapter (the plan): carved oak at home, sea planks at Saltmere, grey stone
+  // at Greyveil, ash at the Wither front. Drawn here, so it needs no painting.
+  const T = tray;
   const tx = padX * 0.35, ty = padTop - padX * 0.65, tw = cw - padX * 0.7, th = ch - ty - padX * 0.35;
-  const wood = ctx.createLinearGradient(0, ty, 0, ty + th); wood.addColorStop(0, '#6b4528'); wood.addColorStop(1, '#3d2614');
+  const wood = ctx.createLinearGradient(0, ty, 0, ty + th); wood.addColorStop(0, T.top); wood.addColorStop(1, T.bottom);
   roundRect(tx, ty, tw, th, cell * 0.28); ctx.fillStyle = wood; ctx.fill();
   if (B && Bt.choked(B)) { ctx.fillStyle = 'rgba(140,136,128,0.35)'; ctx.fill(); }
-  ctx.lineWidth = 2; ctx.strokeStyle = '#c9a24a'; ctx.stroke();
+  ctx.lineWidth = 2; ctx.strokeStyle = T.rim; ctx.stroke();
   roundRect(tx + 3, ty + 3, tw - 6, th - 6, cell * 0.24); ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.stroke();
+  if (T.grain) { ctx.save(); roundRect(tx + 3, ty + 3, tw - 6, th - 6, cell * 0.24); ctx.clip(); ctx.strokeStyle = T.grain; ctx.lineWidth = 1; for (let y = ty + 7; y < ty + th; y += T.step) { ctx.beginPath(); ctx.moveTo(tx, y); ctx.lineTo(tx + tw, y + (T.wave || 0)); ctx.stroke(); } ctx.restore(); }
   // The well and its squares.
-  roundRect(padX - 3, padTop - 3, cell * SIZE + 6, cell * SIZE + 6, cell * 0.12); ctx.fillStyle = '#1e130b'; ctx.fill();
+  roundRect(padX - 3, padTop - 3, cell * SIZE + 6, cell * SIZE + 6, cell * 0.12); ctx.fillStyle = T.well; ctx.fill();
   for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) {
     ctx.fillStyle = (r + c) % 2 ? 'rgba(255,230,190,0.055)' : 'rgba(255,230,190,0.1)';
     ctx.fillRect(cellX(c), cellY(r), cell, cell);
@@ -399,6 +416,7 @@ function ticks(h) {
 function buildCards() {
   document.body.dataset.kind = B.type;
   document.body.dataset.nfoes = B.goal ? 0 : B.foes.length;
+  document.body.dataset.guest = B.guest ? 1 : 0;
   $('foes').innerHTML = B.goal ? `<div class="goalcard"><span class="ghead">The forgery needs</span><div class="gtiles">${goalTiles(B.goal.need, B.goal.got)}</div><span class="gmoves"><b id="gleft">${B.goal.left}</b> moves left</span></div>` : B.foes.map((f, i) => `
     <button class="fcard" data-key="${f.key}" data-i="${i}" aria-label="${f.name}">
       <span class="tmark" aria-hidden="true"></span>
@@ -941,7 +959,7 @@ async function showFoeActs({ acts, spread, shuffled, healed = [], guestAct = nul
   } else if (guestAct) {
     const to = foeEl(guestAct.foe), from = $('guest');
     banner(`${B.guest.name}: ${B.guest.move}`, 'small');
-    await fly('fx-alance', from, to, { size: 90, ms: 420, arc: 50 });
+    await fly(B.guest.id === 'alance' ? 'fx-alance' : 'fx-arrow', from, to, { size: B.guest.id === 'alance' ? 90 : 60, ms: 420, arc: 50 });
     bloom('fx-burst', to, { size: 1.8, ms: 650 }); sfx.hit(true); shake(to);
     popText(to, 'Heavy blow! \u2212' + guestAct.harm, 'heavy');
     refresh(); await wait(450);
@@ -1272,6 +1290,9 @@ function start(b, seed = null) {
   vis.clear(); dying = []; parts = []; beams = []; flashes = [];
   document.body.dataset.screen = 'battle';
   document.body.dataset.party = B.heroes.length;
+  // The tray and the blurred backdrop follow the chapter: its own painted map behind the board.
+  const bch = battleChapter(b); tray = TRAYS[bch.id] || TRAYS.c1;
+  document.body.style.setProperty('--battlebg', bch.id === 'c1' ? 'url(art/bg-c1.webp)' : `url(${bch.map})`);
   buildCards(); setTurn(); layout();
   music(b.boss ? BOSS : BATTLE);
   busy = true;
@@ -1592,6 +1613,7 @@ function settings(back) {
       <label class="tog"><input type="checkbox" id="sfx" ${st.fx ? 'checked' : ''}> Sound effects</label>
       <label class="tog"><input type="checkbox" id="mus" ${st.music ? 'checked' : ''}> Music</label>
       <label class="tog"><input type="checkbox" id="voi" ${st.voice ? 'checked' : ''}> Voices</label>
+      <label class="tog"><input type="checkbox" id="ptest" ${camp().playtest ? 'checked' : ''}> Playtest: every chapter and battle open</label>
     </div>
     ${installRow()}
     <div class="h2">Move your progress to another device</div>
@@ -1607,6 +1629,7 @@ function settings(back) {
   on('x', back);
   on('restore', () => { const bk = Save.backup(); if (!bk) return; const now = S; S = bk; Save.save(S); Save.keepAside(now); sfx.pick(); settings(back); $('iomsg').textContent = 'Your earlier progress is back.'; });
   $('sfx').addEventListener('change', (e) => { st.fx = e.target.checked; setFx(st.fx); Save.save(S); });
+  $('ptest').addEventListener('change', (e) => { camp().playtest = e.target.checked; Save.save(S); });
   $('mus').addEventListener('change', (e) => { st.music = e.target.checked; setMusicOn(st.music); Save.save(S); });
   $('voi').addEventListener('change', (e) => { st.voice = e.target.checked; setVoiceOn(st.voice); Save.save(S); });
   on('export', exportSave);
