@@ -2,7 +2,7 @@
 // against up to three foes. Every name, number and line here is Claude's draft for Eric to change.
 import { SIZE, EMBER, OAK, TIDE, LANTERN, SHADE, BLADE, CROWN, WITHER, COLOURS, newBoard, step, allMoves, swapCells, swapMatches, reshuffle, hasMove, lookahead, rng, removeCells, spreadWither, layWither, layLocks, witherCount } from './board.js';
 
-export const VERSION = '0.7.0';
+export const VERSION = '0.8.0';
 export const MANA_MAX = 16;
 // Once a third of the board is grey, every colour match gives half the mana.
 export const CHOKE = Math.ceil((SIZE * SIZE) / 3);
@@ -102,9 +102,11 @@ export const FIGHTS = [
 // `fight` is an index into FIGHTS or a battle from the campaign. `stats(id)` gives a hero's stats with
 // gear on (the campaign's heroStats); without it, heroes fight bare.
 // `memory` is Simonus's Memory from the camp; `militia` how many freed folk came along (+1 Armor each).
-export function newBattle({ seed = 1, fight = 0, party = PARTY, level = 'steady', stats = null, memory = MEMORY_MAX, militia = 0 } = {}) {
+// `grit` is how many times the company has lost this battle without winning it: each one takes 5% off the
+// foes' Life, up to 15% (Eric, 25 Dec: a lost battle should still give a little progress).
+export function newBattle({ seed = 1, fight = 0, party = PARTY, level = 'steady', stats = null, memory = MEMORY_MAX, militia = 0, grit = 0 } = {}) {
   const F = typeof fight === 'number' ? FIGHTS[fight] : fight;
-  const hp = ({ gentle: 0.85, steady: 1, hard: 1.2 }[level] || 1) * (F.hp || 1);
+  const hp = ({ gentle: 0.85, steady: 1, hard: 1.2 }[level] || 1) * (F.hp || 1) * (1 - 0.05 * Math.min(3, grit));
   const heroes = party.map((id) => {
     const H = HEROES[id], st = stats ? stats(id) : {};
     const life = st.life ?? H.life;

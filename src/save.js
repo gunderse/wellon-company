@@ -6,7 +6,7 @@ export const SAVE_VERSION = 2;
 const KEY = 'coo-save';
 
 export function blank() {
-  return { ladder: 0, best: 0, crowns: 0, wins: 0, losses: 0, camp: blankCamp(), settings: { fx: true, music: true, voice: true, speed: 1, level: 'steady' } };
+  return { ladder: 0, best: 0, crowns: 60, wins: 0, losses: 0, camp: blankCamp(), settings: { fx: true, music: true, voice: true, speed: 1, level: 'steady' } };
 }
 
 export function load(store = globalThis.localStorage) {

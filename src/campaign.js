@@ -174,8 +174,8 @@ export const CHAPTERS = [
       { id: 'c4b2', name: 'Night watch', foes: ['watchman', 'watchman', 'skirmisher'], at: [40, 64], iron: 3, hp: 1.4,
         intro: 'Breck\u2019s watchmen, and an Auger who has learned that watchmen are easy to follow.',
         after: 'One watchman, before he fell, said Lord Breck paid by the head. He did not say whose heads.' },
-      { id: 'c4b3', name: 'The counting house', type: 'heist', foes: ['guard', 'guard', 'guard'], at: [57, 58], iron: 4, heist: { locks: 5 },
-        intro: 'Five locks between the company and Lord Breck\u2019s ledger, and three guards between the company and the locks.',
+      { id: 'c4b3', name: 'The counting house', type: 'heist', foes: ['guard', 'guard', 'guard'], at: [57, 58], iron: 4, heist: { locks: 4 },
+        intro: 'Four locks between the company and Lord Breck\u2019s ledger, and three guards between the company and the locks.',
         after: 'The ledger was not there. A note was, in a neat hand: \u201cToo slow.\u201d' },
       { id: 'c4b4', name: 'The Fox\u2019s rooftops', foes: ['skirmisher', 'skirmisher', 'seer'], at: [86, 47], iron: 4, hp: 1.45,
         intro: 'Up on the roofs, where The Fox is at home and the Augers are too.',
@@ -227,9 +227,10 @@ export const battleById = (id) => CHAPTERS.flatMap((c) => c.battles).find((b) =>
 export function blankCamp() {
   return {
     won: {}, // battle id -> times won
-    iron: 0,
+    iron: 2, // a new company starts with enough Iron for one piece at Erwin's forge (Eric, 25 Dec)
     joined: ['erwin', 'gideon'],
     order: ['erwin', 'gideon', 'pike', 'fox', 'simonus'], // front to back, among those who have joined
+    grit: {}, // battle id -> losses before its first win (each makes its foes 5% weaker, up to 3)
     memory: MEMORY_MAX, // Simonus's Memory: the Song takes some each time, and it doesn't come back
     militia: 0, // freed folk at the camp, each good for one battle
     freed: 0, // everyone freed so far
@@ -248,6 +249,7 @@ export function checkCamp(c) {
   const n = (x, hi) => (typeof x === 'number' && Number.isFinite(x) && x >= 0 && x <= hi ? Math.floor(x) : null);
   if (c.won && typeof c.won === 'object') for (const [k, v] of Object.entries(c.won)) if (battleById(k) && n(v, 1e6) !== null) out.won[k] = n(v, 1e6);
   if (n(c.iron, 1e6) !== null) out.iron = n(c.iron, 1e6);
+  if (c.grit && typeof c.grit === 'object') for (const [k, v] of Object.entries(c.grit)) if (battleById(k) && n(v, 3) !== null && n(v, 3) > 0) out.grit[k] = n(v, 3);
   if (n(c.memory, MEMORY_MAX) !== null) out.memory = n(c.memory, MEMORY_MAX);
   if (n(c.militia, MILITIA_MAX) !== null) out.militia = n(c.militia, MILITIA_MAX);
   if (n(c.freed, 1e6) !== null) out.freed = n(c.freed, 1e6);
@@ -302,15 +304,18 @@ export const nextBattle = (camp, ch = null) => (ch ? ch.battles : CHAPTERS.flatM
 export const currentChapter = (camp) => { const b = nextBattle(camp); return b ? chapterOf(b) : CHAPTERS[CHAPTERS.length - 1]; };
 
 // Who fights: the battle's party on its first try; once won, anyone who has joined, in the camp's order.
-export function partyFor(camp, b) {
+// Everyone who could fight this battle, front to back: the first four fight, the rest rest.
+export function lineFor(camp, b) {
   const pool = camp.won[b.id] || !b.party ? camp.joined : b.party.filter((id) => camp.joined.includes(id) || id === 'erwin');
   const base = pool.length ? pool : ['erwin'];
-  return camp.order.filter((id) => base.includes(id)).slice(0, 4);
+  return camp.order.filter((id) => base.includes(id));
 }
+export const partyFor = (camp, b) => lineFor(camp, b).slice(0, 4);
 
 // What a won battle gives. Returns the list of rewards, for the screen; changes `camp`.
 export function award(camp, b) {
   const first = !camp.won[b.id];
+  delete camp.grit[b.id];
   camp.won[b.id] = (camp.won[b.id] || 0) + 1;
   const got = [];
   const iron = first ? b.iron : 1;
@@ -333,6 +338,14 @@ export function afterBattle(camp, { sung = 0, freed = 0 } = {}) {
   camp.militia = Math.min(MILITIA_MAX, camp.militia + freed);
   // Every mark passed and not yet told (a lost battle's wait for the next win).
   return MEMORY_ASIDES.filter((a) => camp.memory <= a.at && !camp.seen.includes('mem:' + a.at));
+}
+// A lost battle: the company learns these foes a little (5% off their Life next time, up to 15%), and keeps
+// half the Crowns it picked up. Returns what was kept, for the screen.
+export const GRIT_MAX = 3;
+export function lose(camp, b, crowns = 0) {
+  const was = camp.grit[b.id] || 0;
+  if (!camp.won[b.id] && was < GRIT_MAX) camp.grit[b.id] = was + 1;
+  return { crowns: Math.floor(crowns / 2), grit: camp.grit[b.id] || 0, learned: (camp.grit[b.id] || 0) > was };
 }
 // Militia going with the company into one battle.
 export function takeMilitia(camp, n) {

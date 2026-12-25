@@ -384,7 +384,17 @@ function buildCards() {
       <span class="life"><span class="trail"></span><span class="fill"></span><span class="lifenum"></span></span>
       <span class="foot"><span class="cols">${h.colours.map((k) => `<img src="${gemIcon(k)}" alt="">`).join('')}</span><span class="atk" title="Attack"><img src="${gemIcon(BLADE)}" alt="Attack"><b></b></span></span>
     </button>`).join('');
-  document.querySelectorAll('.fcard').forEach((el) => el.addEventListener('click', () => { unlock(); if (!B || B.over) return; B.target = +el.dataset.i; refresh(); openFoe(+el.dataset.i); }));
+  document.querySelectorAll('.fcard').forEach((el) => el.addEventListener('click', () => {
+    unlock(); if (!B || B.over) return;
+    const i = +el.dataset.i;
+    if (picking && picking.foe) {
+      if (!Bt.alive(B.foes[i])) { sfx.nope(); return; }
+      const p = picking; cancelPick(); B.target = i;
+      runCast(p.hero, p.ability, i);
+      return;
+    }
+    B.target = i; refresh(); openFoe(i);
+  }));
   document.querySelectorAll('.hcard').forEach((el) => el.addEventListener('click', () => { unlock(); openAbilities(el.dataset.id); }));
 }
 
@@ -403,7 +413,7 @@ function refresh() {
     el.querySelector('.mi').textContent = MOVE_ICON[f.move.id] || '!';
     el.classList.toggle('soon', f.life > 0 && f.left <= 1);
     el.classList.toggle('down', f.life <= 0);
-    el.classList.toggle('target', f === tgt);
+    el.classList.toggle('target', !!(picking && picking.foe) && f.life > 0);
     el.classList.toggle('front', f === Bt.front(B.foes));
   });
   const struck = B.turn !== 'over' ? Bt.struckHero(B) : null;
@@ -427,7 +437,7 @@ function refresh() {
   });
   const lead = Bt.front(B.heroes), foe = Bt.front(B.foes);
   const blades = B.goal ? ` \u00b7 ${B.goal.left} moves left` : B.heist ? ` \u00b7 Locks ${B.heist.got} of ${B.heist.locks}` : lead && foe ? ` \u00b7 Blades: ${lead.short} strikes for ${bladeHarm(lead, foe, 3)}` : '';
-  $('turnlbl').textContent = B.over ? '' : picking ? 'Tap a gem' : B.turn === 'hero' ? 'Your move' + blades : 'The foes move' + (B.heist ? blades : '');
+  $('turnlbl').textContent = B.over ? '' : picking ? (picking.foe ? 'Tap a foe' : 'Tap a gem') : B.turn === 'hero' ? 'Your move' + blades : 'The foes move' + (B.heist ? blades : '');
   if (B.goal) {
     for (const [k, n] of Object.entries(B.goal.need)) { const t = document.querySelector(`.gtile[data-k="${k}"]`); if (t) { t.querySelector('b').textContent = `${B.goal.got[k]}/${n}`; t.classList.toggle('met', B.goal.got[k] >= n); } }
     if ($('gleft')) { $('gleft').textContent = B.goal.left; $('gleft').parentElement.classList.toggle('low', B.goal.left <= 3); }
@@ -437,9 +447,24 @@ function refresh() {
   if (abilFor) fillAbilities();
   else if (foeFor) fillFoe();
 }
+let lastTurn = null;
 function setTurn() {
-  document.body.dataset.turn = B.over ? 'over' : B.turn;
+  const t = B.over ? 'over' : B.turn;
+  document.body.dataset.turn = t;
+  // Say whose turn it is each time it changes, so the foes' moves never look like the player's (Eric, 25 Dec).
+  if (t !== lastTurn && !B.over && lastTurn !== null) {
+    const f = Bt.front(B.foes);
+    if (t === 'foe' && !B.goal) turnBanner('The foes\u2019 turn', f ? `${f.short} leads their attack` : '', 'foe');
+    else if (t === 'hero' && lastTurn === 'foe') turnBanner('Your turn', '', 'hero');
+  }
+  lastTurn = t;
   refresh();
+}
+function turnBanner(text, sub, cls) {
+  const el = $('turnbanner');
+  el.innerHTML = `<b>${text}</b>${sub ? `<span>${sub}</span>` : ''}`;
+  el.className = 'show ' + cls;
+  clearTimeout(turnBanner.t); turnBanner.t = setTimeout(() => { el.className = cls; }, 1100 / speed);
 }
 
 // What a line of Blades does now: n in a line from the hero in front, against the front foe.
@@ -482,7 +507,7 @@ function fillFoe() {
       <div class="atext"><b>${f.move.name}, in ${Math.max(1, f.left)} foe turn${Math.max(1, f.left) > 1 ? 's' : ''}</b><span>${fc.text}</span><span class="atgt">Every ${f.move.every} foe turns. ${f.move.alarm || f.move.escape ? 'Nothing hurries it' : `When the foes match ${KIND_NAMES[f.colour]} gems, it comes a turn sooner`}. Fine Print and Light Fingers put it off.</span></div>
     </div>
     ${f.processed ? `<p class="ftip taken">One of the taken. ${Bt.singer(B) ? `With Simonus standing, beating it frees it. The Song frees it at ${Bt.freeAt(f)} Life or less.` : 'With Simonus in the line, beating it would free it.'}</p>` : ''}
-    <p class="ftip">${f === Bt.targetFoe(B) ? 'Your target for Longbow Shot, Ember Strike and the rest.' : ''}${f === Bt.front(B.foes) ? ' Your Blades strike this foe first.' : ''}</p>`;
+    <p class="ftip">${f === Bt.front(B.foes) ? 'Your Blades strike this foe first.' : 'Blades strike the foe in front; Longbow Shot and the other aimed abilities can reach this one.'}</p>`;
   $('abil').querySelector('#abx').addEventListener('click', closeAbilities);
 }
 function openAbilities(id) {
@@ -514,8 +539,7 @@ function fillAbilities() {
     <div class="bline"><img src="${gemIcon(BLADE)}" alt="">${bladeLine(h)}</div>
     ${h.abilities.map((a) => {
       const ok = Bt.canCast(B, h, a) && !busy;
-      const frees = a.id === 'song' && tgt && tgt.processed && tgt.life <= Bt.freeAt(tgt);
-      const tline = a.target === 'foe' ? `<span class="atgt">Target: ${tgt ? tgt.short : ''}${a.id === 'song' ? (frees ? ', who would be freed' : tgt && tgt.processed ? `, freed at ${Bt.freeAt(tgt)} Life or less` : ', not one of the taken') : ''}. Tap a foe to change it.</span>` : '';
+      const tline = a.target === 'foe' ? `<span class="atgt">After Use, tap the foe it is for.</span>` : '';
       const mline = a.memory ? `<span class="amem"><b>Memory ${B.memory} of ${Bt.MEMORY_MAX}.</b> ${B.memory >= Bt.SONG_MEMORY ? `Each Song takes ${Bt.SONG_MEMORY}, for good. Only you see this.` : 'The song has nothing left to take.'}</span>` : '';
       return `<div class="arow">
         <img class="aico" src="${a.icon}" alt="">
@@ -613,6 +637,24 @@ function bark(hero, what, force = false) {
   lastBark = t; speak(`${hero}-${what}`);
 }
 
+// A gem's picture flies from its square on the board to a card.
+function gemFly(r, c, k, toEl, delay = 0) {
+  if (!toEl || !canvas) return;
+  const cr = canvas.getBoundingClientRect(), tr = (toEl.querySelector('.ring') || toEl).getBoundingClientRect();
+  const size = Math.max(22, cell * 0.7);
+  const x0 = cr.left + cellX(c) + cell / 2 - size / 2, y0 = cr.top + cellY(r) + cell / 2 - size / 2;
+  const x1 = tr.left + tr.width / 2 - size / 2, y1 = tr.top + tr.height / 2 - size / 2;
+  const im = document.createElement('img');
+  im.className = 'fx gemfly'; im.src = gemIcon(k); im.alt = ''; im.style.width = size + 'px';
+  im.style.transform = `translate(${x0}px, ${y0}px)`;
+  document.body.append(im);
+  const mx = (x0 + x1) / 2 + (Math.random() - 0.5) * 40, my = Math.min(y0, y1) - 30;
+  im.animate([
+    { transform: `translate(${x0}px, ${y0}px) scale(1)`, opacity: 1 },
+    { transform: `translate(${mx}px, ${my}px) scale(0.85)`, opacity: 1, offset: 0.45 },
+    { transform: `translate(${x1}px, ${y1}px) scale(0.55)`, opacity: 0.7 },
+  ], { duration: 360 / speed, delay: delay / speed, easing: 'cubic-bezier(.4,0,.7,1)', fill: 'both' }).finished.catch(() => {}).then(() => im.remove());
+}
 function floater(text, cls, fromRC, toEl) {
   if (!toEl) return;
   const f = document.createElement('div');
@@ -741,10 +783,20 @@ async function animStep(st, res, chain) {
   if (st.blasts.length) sfx.blast(); else if (st.sparks.length) sfx.spark();
   if (chain >= 2) chainText = { text: `Chain \u00d7${chain}`, t0: now };
   if (B.turn === 'hero' || res.mana.length) {
-    for (const m of res.mana) { const src = st.cleared.find((x) => x.t === m.k); floater('+' + m.n, 'k' + m.k, src ? [src.r, src.c] : null, heroEl(m.hero)?.querySelector('.ring')); }
-    if (res.coin) { sfx.coin(); const src = st.cleared.find((x) => x.t === Bd.CROWN); floater('+' + res.coin, 'k6', src ? [src.r, src.c] : null, $('crowns')); }
+    // Each matched gem flies to the hero whose mana it fills (Eric, 25 Dec), a few per hero so it stays quick.
+    const pool = {};
+    for (const x of st.cleared) (pool[x.t] = pool[x.t] || []).push(x);
+    let lag = 0;
+    for (const m of res.mana) {
+      const to = heroEl(m.hero);
+      const from = (pool[m.k] || []).splice(0, Math.min(m.n, 4));
+      from.forEach((x, i) => gemFly(x.r, x.c, m.k, to, lag + i * 45));
+      lag += 30;
+      setTimeout(() => { popText(to, '+' + m.n, 'k' + m.k + ' mana'); to && to.classList.remove('gain'); void (to && to.offsetWidth); to && to.classList.add('gain'); }, (lag + 330) / speed);
+    }
+    if (res.coin) { sfx.coin(); (pool[Bd.CROWN] || []).slice(0, 4).forEach((x, i) => gemFly(x.r, x.c, Bd.CROWN, $('crowns'), i * 45)); }
   }
-  for (const k of res.sped) popText(foeEl(k), 'Sooner!', 'soon');
+  for (const k of res.sped) { const f = B.foes.find((x) => x.key === k); (st.cleared.filter((x) => f && x.t === f.colour)).slice(0, 3).forEach((x, i) => gemFly(x.r, x.c, x.t, foeEl(k), i * 45)); setTimeout(() => popText(foeEl(k), 'Sooner!', 'soon'), 320 / speed); }
   await wait(240);
   if (res.hits.length) await bladeFx(res.hits, B.turn === 'foe');
   showHits(res.hits);
@@ -838,7 +890,7 @@ async function showFoeActs({ acts, spread, shuffled, healed = [] }) {
 
 async function foeMove() {
   busy = true;
-  await wait(650);
+  await wait(900);
   if (paused) await new Promise((r) => (resumeWait = r));
   if (!B || B.over) return;
   const mv = Bt.chooseMove(B, 'foe');
@@ -864,9 +916,18 @@ async function useAbility(heroId, abilityId) {
     setTurn();
     return;
   }
-  await runCast(heroId, abilityId, a.target === 'foe' ? B.foes.indexOf(Bt.targetFoe(B)) : null);
+  if (a.target === 'foe') {
+    // Never assume the target: the player picks one (Eric, 25 Dec).
+    picking = { hero: heroId, ability: abilityId, foe: true };
+    $('pick').hidden = false;
+    $('picktext').textContent = `Tap a foe for ${a.name}.`;
+    document.body.classList.add('pickfoe');
+    setTurn();
+    return;
+  }
+  await runCast(heroId, abilityId, null);
 }
-function cancelPick() { picking = null; $("pick").hidden = true; if (B) setTurn(); }
+function cancelPick() { picking = null; $("pick").hidden = true; document.body.classList.remove('pickfoe'); if (B) setTurn(); }
 async function runCast(heroId, abilityId, arg) {
   busy = true; selected = null; idle();
   const fx = Bt.cast(B, heroId, abilityId, arg);
@@ -904,6 +965,7 @@ canvas.addEventListener('pointerdown', (e) => {
   unlock();
   const at = cellAt(e);
   if (!at || busy || !B || B.turn !== 'hero' || B.over) return;
+  if (picking && picking.foe) { sfx.nope(); return; }
   if (picking) {
     const t = B.board.grid[at[0]][at[1]].t;
     if (t === WITHER || t === BLADE) { sfx.nope(); return; }
@@ -1035,7 +1097,7 @@ function map(chArg = null) {
     <div class="mapbox tint-${ch.tint || 'none'}">
       <img class="mapimg" src="${ch.map}" alt="">
       <svg class="road" viewBox="0 0 100 100" preserveAspectRatio="none">${road}</svg>
-      <button class="node campnode" id="camp" style="left:${campAt[0]}%;top:${campAt[1]}%"><img src="art/md-camp.webp" alt=""><span>Camp</span></button>
+      <button class="node campnode ${campAlert() ? 'alert' : ''}" id="camp" style="left:${campAt[0]}%;top:${campAt[1]}%"><img src="art/md-camp.webp" alt=""><span>Camp</span></button>
       ${ch.battles.map((b, k) => {
         const open = C.isOpen(c, b), done = !!c.won[b.id];
         return `<button class="node ${open ? 'open' : 'locked'} ${done ? 'done' : ''} ${b === next ? 'next' : ''} ${b.boss ? 'boss' : ''}" data-b="${b.id}" style="left:${b.at[0]}%;top:${b.at[1]}%" ${open ? '' : 'disabled'}>
@@ -1045,7 +1107,7 @@ function map(chArg = null) {
       <div class="maphead">${prevCh ? '<button class="chev" id="prevch" aria-label="Chapter before">\u2039</button>' : ''}<div><b>Chapter ${n + 1}</b><span>${ch.name}</span></div>${nextOpen ? '<button class="chev" id="nextch" aria-label="Next chapter">\u203a</button>' : ''}</div>
       ${purse()}
     </div>
-    <div class="row pinned">${next ? btn('go', `Next: ${next.name}`, 'primary gold') : nextOpen ? btn('gonext', `On to chapter ${n + 2}`, 'primary gold') : btn('outro', 'Ouldeon\u2019s ending', 'primary gold')}${btn('camp2', 'Camp', 'ghost')}</div>`, 'map');
+    <div class="row pinned">${next ? btn('go', `Next: ${next.name}`, 'primary gold') : nextOpen ? btn('gonext', `On to chapter ${n + 2}`, 'primary gold') : btn('outro', 'Ouldeon\u2019s ending', 'primary gold')}${btn('camp2', campAlert() ? 'Camp <i class="dot"></i>' : 'Camp', 'ghost')}</div>`, 'map');
   overlay.querySelectorAll('.node[data-b]').forEach((nd) => nd.addEventListener('click', () => { unlock(); sfx.pick(); intro(C.battleById(nd.dataset.b)); }));
   on('go', () => intro(next));
   on('gonext', () => map(nextCh));
@@ -1061,7 +1123,7 @@ function heroChip(id, extra = '') { const H = Bt.HEROES[id]; return `<span class
 
 // How many freed folk go with the company: one if the camp has one, unless the player picks fewer.
 let pendingMilitia = 1;
-function intro(b) {
+function intro(b, quiet = false) {
   const c = camp(), party = C.partyFor(c, b);
   dialog(`
     <button class="close" id="x" aria-label="Back to the map"></button>
@@ -1070,10 +1132,19 @@ function intro(b) {
     ${b.heist ? `<div class="goalline"><span class="gtile"><span class="lockicon"></span><b>${b.heist.locks}</b> locks to pick</span></div>` : ''}
     ${(b.foes || []).length ? `<div class="foeline">${b.foes.map((id) => { const d = Bt.FOES[id]; return `<div class="fi"><img class="bigpic" src="${d.pic}" alt=""><b>${d.short}</b><span>${(d.moves || [d.move]).map((m) => `${m.name}: ${m.text}`).join('; then ')}, every ${d.move.every} turns</span></div>`; }).join('')}</div>` : ''}
     <p class="said"><img src="art/pt-ouldeon.webp" alt="">${b.intro}</p>
-    <div class="partyline"><span class="lbl">Front to back</span>${party.map((id) => heroChip(id)).join('')}</div>
+    <div class="partyline"><span class="lbl">Front to back${c.joined.length > 1 ? ': tap two heroes to swap places' : ''}</span>${C.lineFor(c, b).map((id, k) => `<button class="hchip swap ${party.includes(id) ? '' : 'rest'}" data-h="${id}"><img src="${Bt.HEROES[id].pic}" alt="">${Bt.HEROES[id].short}${party.includes(id) ? '' : '<i>rests</i>'}</button>`).join('')}</div>
+    ${c.grit[b.id] ? `<p class="learned">The company has learned these foes: they start with ${c.grit[b.id] * 5}% less Life.</p>` : ''}
     ${c.militia > 0 ? `<div class="militia"><img src="art/fg-militia.webp" alt=""><span><b>Militia</b> ${c.militia} freed ${c.militia > 1 ? 'folk wait' : 'person waits'} at the camp. One can come along: 1 more Armor for every hero this battle.</span><span class="step"><button class="ghost small" id="mminus" aria-label="Fewer">\u2212</button><b id="mnum">${Math.min(pendingMilitia, c.militia)}</b><button class="ghost small" id="mplus" aria-label="More">+</button></span></div>` : ''}
-    <div class="row pinned">${btn('fight', c.won[b.id] ? 'Fight again' : 'Fight', 'primary gold')}${btn('tocamp', 'Camp first', 'ghost')}</div>`, 'intro');
-  speak(b.id + '-intro');
+    <div class="row pinned">${btn('fight', c.won[b.id] ? 'Fight again' : 'Fight', 'primary gold')}${btn('tocamp', campAlert() ? 'Camp first <i class="dot"></i>' : 'Camp first', 'ghost')}</div>`, 'intro');
+  if (!quiet) speak(b.id + '-intro');
+  let swapFrom = null;
+  overlay.querySelectorAll('.hchip.swap').forEach((x) => x.addEventListener('click', () => {
+    unlock(); sfx.pick();
+    if (!swapFrom) { swapFrom = x.dataset.h; x.classList.add('on'); return; }
+    const a = swapFrom, z = x.dataset.h; swapFrom = null;
+    if (a !== z) { const o = c.order, i = o.indexOf(a), j = o.indexOf(z); [o[i], o[j]] = [o[j], o[i]]; Save.save(S); }
+    intro(b, true);
+  }));
   const setM = (d) => { pendingMilitia = Math.max(0, Math.min(C.MILITIA_PER_BATTLE, c.militia, Math.min(pendingMilitia, c.militia) + d)); $('mnum').textContent = pendingMilitia; sfx.pick(); };
   on('mminus', () => setM(-1));
   on('mplus', () => setM(1));
@@ -1092,7 +1163,7 @@ function start(b, seed = null) {
   const sd = seed ?? (params.has('seed') ? Number(params.get('seed')) + battleNo - 1 : (Date.now() ^ (battleNo * 2654435761)) >>> 0);
   const militia = C.takeMilitia(camp(), pendingMilitia);
   if (militia) Save.save(S);
-  B = Bt.newBattle({ seed: sd, fight: b, party: C.partyFor(camp(), b), level: S.settings.level, stats: (id) => C.heroStats(id, camp()), memory: camp().memory, militia });
+  B = Bt.newBattle({ seed: sd, fight: b, party: C.partyFor(camp(), b), level: S.settings.level, stats: (id) => C.heroStats(id, camp()), memory: camp().memory, militia, grit: camp().grit[b.id] || 0 });
   vis.clear(); dying = []; parts = []; beams = []; flashes = [];
   document.body.dataset.screen = 'battle';
   document.body.dataset.party = B.heroes.length;
@@ -1123,13 +1194,18 @@ function finish() {
   const first = won && !c.won[b.id];
   let got = [];
   if (won) { sfx.won(); S.wins++; S.crowns += B.crowns; got = C.award(c, b); if (b.boss) music(HORNS); const l = Bt.front(B.heroes); if (l) setTimeout(() => bark(l.id, 'won', true), 700); }
-  else { sfx.lost(); S.losses++; }
+  let kept = null;
+  if (!won) { sfx.lost(); S.losses++; kept = C.lose(c, b, B.crowns); S.crowns += kept.crowns; }
   const asides = C.afterBattle(c, { sung: B.sung, freed: B.freed });
+  const newItems = got.filter((g) => g.kind === 'charm' || g.kind === 'keepsake');
   Save.save(S);
   const standing = B.heroes.filter(Bt.alive).length;
   const after = () => {
     // The story goes on after a first win; the chapter's end comes after the boss.
     const ch = C.chapterOf(b);
+    // A charm or keepsake found for the first time is shown, with who could wear it (Eric, 25 Dec).
+    const item = newItems.shift();
+    if (item) return showFind(item, after);
     // Ouldeon's word about Simonus's Memory comes first, once for each mark it passes.
     if (asides.length) { const a = asides[asides.length - 1]; asides.slice(0, -1).forEach((x) => markSeen('mem:' + x.at)); asides.length = 0; return tale([a.text], 'mem:' + a.at, after, 'Ouldeon', OULDEON, ['mem-' + a.at]); }
     if (first && b.after) return tale([b.after], b.id + ':after', () => map(), 'Ouldeon', b.joins ? THEME[b.joins] : OULDEON, [b.id + '-after']);
@@ -1144,7 +1220,8 @@ function finish() {
         : B.lostWhy === 'escaped' ? 'Lord Breck is out of the window and gone. He will be counting somewhere else tonight.'
         : B.lostWhy === 'moves' ? 'The ink dried before the work was done. Try it again with a fresh page.'
         : 'The company falls back to the camp to mend. Nothing is lost but the time.'}</p>
-      <div class="facts"><span>Moves <b>${B.turns}</b></span>${B.freed ? `<span>Freed <b>${B.freed}</b></span>` : ''}${won ? `<span>Crowns <b>+${B.crowns}</b></span>` : ''}<span>Standing <b>${standing} of ${B.heroes.length}</b></span></div>
+      ${kept ? `<p class="learned">${kept.crowns ? `You keep ${kept.crowns} of the Crowns you picked up. ` : ''}${kept.learned ? `The company knows these foes better now: next time they start with ${kept.grit * 5}% less Life.` : kept.grit ? `These foes already start ${kept.grit * 5}% weaker, as weak as they get.` : ''}</p>` : ''}
+      <div class="facts"><span>Moves <b>${B.turns}</b></span>${B.freed ? `<span>Freed <b>${B.freed}</b></span>` : ''}${won ? `<span>Crowns <b>+${B.crowns}</b></span>` : kept && kept.crowns ? `<span>Crowns kept <b>+${kept.crowns}</b></span>` : ''}<span>Standing <b>${standing} of ${B.heroes.length}</b></span></div>
       ${B.freed ? (got.push({ kind: 'militia', n: B.freed }), '') : ''}${got.length ? `<div class="rewards"><img class="chest" src="art/rw-chest.webp" alt="">${got.map(rewardLine).join('')}</div>` : ''}
       <div class="row pinned">${won ? btn('on', 'Go on', 'primary gold') : btn('again', 'Try again', 'primary gold')}${won ? '' : btn('camp', 'Camp', 'ghost')}${btn('replay', 'Same board again', 'ghost')}</div>
       <div class="row small">${btn('tomap', 'Map', 'ghost')}</div>`, 'end ' + (won ? 'won' : 'lost'));
@@ -1155,6 +1232,28 @@ function finish() {
     on('replay', () => start(b, seed));
     on('tomap', won ? after : () => map());
   }, 900);
+}
+
+// A new charm or keepsake: what it does, and a button to put it on each hero, with what it would change.
+function showFind(g, then) {
+  const c = camp(), isCharm = g.kind === 'charm', item = isCharm ? C.CHARMS[g.id] : C.KEEPSAKES[g.id];
+  const first = isCharm ? c.charms.length === 1 : c.keepsakes.length === 1;
+  const line = c.order.filter((id) => c.joined.includes(id));
+  const change = (id) => { const before = C.heroStats(id, c); const trial = JSON.parse(JSON.stringify(c)); C.wear(trial, id, g.kind, g.id); return statDiff(before, C.heroStats(id, trial), id, g.kind, trial); };
+  dialog(`
+    <div class="h">${isCharm ? 'A charm' : 'A keepsake'}</div>
+    <div class="findhead"><img src="${isCharm ? charmIcon(g.id) : keepsakeIcon(g.id)}" alt=""><div><b>${item.name}</b><span>${item.text}</span></div></div>
+    <p class="note">${first ? (isCharm ? 'Charms are found on the road. Each hero can wear one; it works in every battle, and you can move it at the camp any time.' : 'Keepsakes come from the people the company helps. Each hero can carry one, and you can move it at the camp any time.') : 'Who should have it?'}</p>
+    <div class="findpick">${line.map((id) => { const H = Bt.HEROES[id], now = c.gear[id][g.kind]; return `<button class="ghost findhero" data-h="${id}"><img src="${H.pic}" alt=""><b>${H.short}</b><span>${change(id) || 'no change'}</span>${now ? `<i>swaps for ${(isCharm ? C.CHARMS : C.KEEPSAKES)[now].name}</i>` : ''}</button>`; }).join('')}</div>
+    <div class="row pinned">${btn('later', 'Decide at the camp', 'ghost')}</div>`, 'find');
+  overlay.querySelectorAll('.findhero').forEach((x) => x.addEventListener('click', () => { C.wear(c, x.dataset.h, g.kind, g.id); Save.save(S); sfx.ember(); then(); }));
+  on('later', then);
+}
+// What a change of gear does to a hero, in a few words: "Attack 9 \u2192 11".
+function statDiff(a, b) {
+  const out = [];
+  for (const [k, label] of [['life', 'Life'], ['armor', 'Armor'], ['attack', 'Attack'], ['magic', 'Magic'], ['mana', 'Starting mana'], ['ward', 'Blows turned aside']]) if ((a[k] || 0) !== (b[k] || 0)) out.push(`${label} ${a[k] || 0} \u2192 ${b[k] || 0}`);
+  return out.join(', ');
 }
 
 // ---------- the camp: each hero's sheet, and Erwin's forge ----------
@@ -1171,7 +1270,44 @@ function gearLine(slot, id, t) {
   const b = C.ARMOR_BONUS[t];
   return t ? `+${b.armor} Armor, +${b.life} Life` : 'Their own';
 }
-let campTab = 'company', campHero = 'erwin', choosing = null;
+let campTab = 'company', campHero = 'erwin', choosing = null, campPreview = null, reordering = false, reorderFrom = null;
+// Something at the camp worth a look: a piece the forge can make now, or a charm or keepsake nobody wears.
+function campAlert() {
+  const c = camp();
+  const forge = c.joined.some((id) => C.canForge(c, S.crowns, id, 'weapon') || C.canForge(c, S.crowns, id, 'armor'));
+  const worn = (slot) => new Set(Object.values(c.gear).map((g) => g[slot]));
+  const idle = c.charms.some((x) => !worn('charm').has(x)) || c.keepsakes.some((x) => !worn('keepsake').has(x));
+  return forge || idle;
+}
+// What forging a piece, or wearing a charm or keepsake, would change, before anything is spent or moved.
+function previewPanel(c, p) {
+  const H = Bt.HEROES[p.id], before = C.heroStats(p.id, c), trial = JSON.parse(JSON.stringify(c));
+  let icon, name, effect, foot = '', ok = true, go = 'Wear it';
+  if (p.kind === 'forge') {
+    const t = c.gear[p.id][p.slot] + 1, cost = C.forgeCost(c, p.id, p.slot);
+    trial.gear[p.id][p.slot] = t;
+    icon = p.slot === 'weapon' ? WEAPON_ICON[p.id] : armorIcon(p.id, t);
+    name = (p.slot === 'weapon' ? C.WEAPONS : C.ARMORS)[p.id][t];
+    effect = gearLine(p.slot, p.id, t);
+    ok = C.canForge(c, S.crowns, p.id, p.slot);
+    const short = [cost.crowns > S.crowns ? `${cost.crowns - S.crowns} more Crowns` : '', cost.iron > c.iron ? `${cost.iron - c.iron} more Iron` : ''].filter(Boolean).join(' and ');
+    foot = `<span class="pvcost">Costs ${coin(cost)}</span>${ok ? '' : `<span class="pvshort">Needs ${short}. Crowns come from the board, and Iron from battles won.</span>`}`;
+    go = 'Forge it';
+  } else {
+    C.wear(trial, p.id, p.slot, p.x);
+    const item = p.slot === 'charm' ? C.CHARMS[p.x] : C.KEEPSAKES[p.x];
+    icon = p.slot === 'charm' ? charmIcon(p.x) : keepsakeIcon(p.x); name = item.name; effect = item.text;
+    const owner = Object.keys(c.gear).find((id) => id !== p.id && c.gear[id][p.slot] === p.x);
+    if (owner) foot = `<span class="pvshort">${Bt.HEROES[owner].short} takes it off.</span>`;
+  }
+  const diff = statDiff(before, C.heroStats(p.id, trial));
+  return `<div class="pvback"><div class="preview">
+    <div class="pvhead"><img src="${icon}" alt=""><div><b>${name}</b><span>for ${H.short}: ${effect}</span></div></div>
+    <div class="pvdiff">${diff ? diff.split(', ').map((x) => `<span>${x.replace('\u2192', '<i>\u2192</i>')}</span>`).join('') : '<span>No change to the numbers</span>'}</div>
+    ${foot}
+    <div class="row">${ok ? btn('pvgo', go, 'primary gold') : ''}${btn('pvno', ok ? 'Not now' : 'Back', 'ghost')}</div>
+  </div></div>`;
+}
 function campScreen(back = map, theme = false) {
   document.body.dataset.screen = 'camp';
   music(theme && THEME[campHero] ? THEME[campHero] : CALM);
@@ -1187,7 +1323,7 @@ function campScreen(back = map, theme = false) {
     const t = c.gear[id][slot], cost = C.forgeCost(c, id, slot), can = C.canForge(c, S.crowns, id, slot);
     const names = slot === 'weapon' ? C.WEAPONS[id] : C.ARMORS[id];
     return `<div class="fslot"><img src="${(slot === 'weapon' ? WEAPON_ICON : ARMOR_ICON)[id]}" alt=""><div class="fsl"><b>${names[t]}</b>${cost ? `<span>Next: ${names[t + 1]}, ${gearLine(slot, id, t + 1)}</span>` : '<span>The best for now</span>'}</div>
-      ${cost ? `<button class="forge ${can ? 'primary gold' : 'ghost'}" data-h="${id}" data-s="${slot}" ${can ? '' : 'disabled'}>${coin(cost)}</button>` : ''}</div>`;
+      ${cost ? `<button class="forge ${can ? 'primary gold' : 'ghost'}" data-h="${id}" data-s="${slot}">${coin(cost)}</button>` : ''}</div>`;
   };
   const forgeTab = `<p class="note">Erwin forges with Crowns from the board and Iron won on the road. Better metal comes in later chapters.</p>
     <div class="frows">${line.map((id) => `<div class="frow2"><img class="fp" src="${H(id).pic}" alt=""><div class="fcol2">${forgeBtn(id, 'weapon')}${forgeBtn(id, 'armor')}</div></div>`).join('')}</div>`;
@@ -1198,7 +1334,7 @@ function campScreen(back = map, theme = false) {
   const ownerOf = (slot, x) => Object.keys(c.gear).find((id) => c.gear[id][slot] === x);
   const slotCard = (slot, label, icon, name, effect, action) => `<div class="slotcard ${slot}"><span class="sl">${label}</span><div class="sc"><img src="${icon}" alt=""><div><b>${name}</b><span>${effect}</span></div></div>${action}</div>`;
   const wT = g.weapon, aT = g.armor;
-  const forgeSmall = (slot) => { const cost = C.forgeCost(c, campHero, slot), can = C.canForge(c, S.crowns, campHero, slot); return cost ? `<button class="forge small ${can ? 'primary gold' : 'ghost'}" data-h="${campHero}" data-s="${slot}" ${can ? '' : 'disabled'}>Forge ${coin(cost)}</button>` : ''; };
+  const forgeSmall = (slot) => { const cost = C.forgeCost(c, campHero, slot), can = C.canForge(c, S.crowns, campHero, slot); return cost ? `<button class="forge small ${can ? 'primary gold' : 'ghost'}" data-h="${campHero}" data-s="${slot}">Forge ${coin(cost)}</button>` : ''; };
   const slots = choosing ? `<div class="chooser"><span class="sl">Choose a ${choosing}</span><div class="gchips">${(choosing === 'charm' ? c.charms : c.keepsakes).map((x) => {
       const own = ownerOf(choosing, x), item = choosing === 'charm' ? C.CHARMS[x] : C.KEEPSAKES[x];
       return `<button class="gchip ${g[choosing] === x ? 'on' : ''}" data-slot="${choosing}" data-x="${x}"><img src="${choosing === 'charm' ? charmIcon(x) : keepsakeIcon(x)}" alt=""><b>${item.name}</b>${own && own !== campHero ? `<i>${H(own).short}</i>` : ''}</button>`;
@@ -1210,7 +1346,8 @@ function campScreen(back = map, theme = false) {
       ${slotCard('keepsake', 'Keepsake', g.keepsake ? keepsakeIcon(g.keepsake) : 'art/ks-dove.webp', g.keepsake ? C.KEEPSAKES[g.keepsake].name : 'None', g.keepsake ? C.KEEPSAKES[g.keepsake].text : c.keepsakes.length ? 'Tap to choose' : 'Given by the story', c.keepsakes.length ? `<button class="ghost small" data-choose="keepsake">Choose</button>` : '')}
     </div>`;
   const sheet = `<div class="sheetgrid"><div class="sgl">
-    <div class="pickers">${line.map((id) => `<button class="hpick ${id === campHero ? 'on' : ''}" data-h="${id}"><img src="${H(id).pic}" alt=""><span>${H(id).short}</span></button>`).join('')}</div>
+    <div class="linehead"><span>${reordering ? 'Tap two heroes to swap places' : 'The line, front to back'}</span>${line.length > 1 ? `<button class="ghost small ${reordering ? 'on' : ''}" id="reorder">${reordering ? 'Done' : 'Change order'}</button>` : ''}</div>
+    <div class="pickers ${reordering ? 'reordering' : ''}">${line.map((id, k) => `<button class="hpick ${id === campHero && !reordering ? 'on' : ''} ${k >= 4 ? 'resting' : ''}" data-h="${id}"><img src="${H(id).pic}" alt=""><i class="pos">${k < 4 ? k + 1 : 'rest'}</i><span>${H(id).short}</span></button>`).join('')}</div>
     <div class="sheethead"><img class="big" src="${h.pic}" alt=""><div><b class="hn">${h.name}</b><span class="role">${h.role}</span><span class="hcols">${h.colours.map((k) => `<img src="${gemIcon(k)}" alt="${KIND_NAMES[k]}">`).join('')} mana</span></div>
       <div class="inline"><span>${lpos >= 4 ? 'Resting' : 'In line'}</span><b>${lpos + 1} of ${line.length}</b><span class="arrows"><button class="ghost small" id="fwd" aria-label="Move forward">\u25b2</button><button class="ghost small" id="bwd" aria-label="Move back">\u25bc</button></span></div></div>
     <p class="note leadnote">${lpos >= 4 ? `Four fight; ${h.short} rests at the camp. Move ${h.short} up to fight.` : lpos === 0 ? `${h.short} leads: the Blades strike with ${h.short}\u2019s Attack, and foes\u2019 Blades hit ${h.short} first.` : `${line[0] ? H(line[0]).short : ''} leads the line. Move ${h.short} up to lead.`}</p>
@@ -1224,19 +1361,35 @@ function campScreen(back = map, theme = false) {
     ${purse()}
     <div class="tabs"><button class="tab ${campTab === 'company' ? 'on' : ''}" data-t="company"><img src="art/md-company.webp" alt="">The company</button><button class="tab ${campTab === 'forge' ? 'on' : ''}" data-t="forge"><img src="art/md-forge.webp" alt="">Erwin\u2019s forge</button></div>
     <div class="tabbody">${campTab === 'forge' ? forgeTab : sheet}</div>
+    ${campPreview ? previewPanel(c, campPreview) : ''}
     <div class="row pinned">${btn('done', 'Back to the road', 'primary gold')}</div>`, 'camp');
   overlay.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => { sfx.pick(); campTab = t.dataset.t; choosing = null; again(); }));
-  overlay.querySelectorAll('.forge').forEach((f) => f.addEventListener('click', () => {
-    const spent = C.forge(c, S.crowns, f.dataset.h, f.dataset.s);
-    if (!spent) return;
-    S.crowns -= spent; Save.save(S); sfx.ember(); again();
+  // Every forge button shows what the new piece would do first, and forges only from there (Eric, 25 Dec).
+  overlay.querySelectorAll('.forge').forEach((f) => f.addEventListener('click', () => { sfx.pick(); campPreview = { kind: 'forge', id: f.dataset.h, slot: f.dataset.s }; again(); }));
+  on('pvgo', () => {
+    const p = campPreview; campPreview = null;
+    if (p.kind === 'forge') { const spent = C.forge(c, S.crowns, p.id, p.slot); if (spent) { S.crowns -= spent; sfx.ember(); } }
+    else { C.wear(c, p.id, p.slot, p.x); choosing = null; sfx.pick(); }
+    Save.save(S); again();
+  });
+  on('pvno', () => { campPreview = null; sfx.pick(); again(); });
+  on('reorder', () => { reordering = !reordering; reorderFrom = null; sfx.pick(); again(); });
+  overlay.querySelectorAll('.hpick').forEach((x) => x.addEventListener('click', () => {
+    sfx.pick();
+    if (reordering) {
+      // Reorder: tap one hero, then the hero to swap places with.
+      if (!reorderFrom) { reorderFrom = x.dataset.h; x.classList.add('from'); return; }
+      const a = reorderFrom, z = x.dataset.h; reorderFrom = null;
+      if (a !== z) { const i = c.order.indexOf(a), j = c.order.indexOf(z); [c.order[i], c.order[j]] = [c.order[j], c.order[i]]; Save.save(S); }
+      return again();
+    }
+    campHero = x.dataset.h; choosing = null; again(true);
   }));
-  overlay.querySelectorAll('.hpick').forEach((x) => x.addEventListener('click', () => { sfx.pick(); campHero = x.dataset.h; choosing = null; again(true); }));
   overlay.querySelectorAll('[data-choose]').forEach((x) => x.addEventListener('click', () => { sfx.pick(); choosing = x.dataset.choose; again(); }));
   overlay.querySelectorAll('.slotcard.charm, .slotcard.keepsake').forEach((x) => x.addEventListener('click', (e) => { if (e.target.closest('button')) return; const k = x.classList.contains('charm') ? 'charm' : 'keepsake'; if ((k === 'charm' ? c.charms : c.keepsakes).length) { sfx.pick(); choosing = k; again(); } }));
   overlay.querySelectorAll('.gchip[data-slot]').forEach((x) => x.addEventListener('click', () => {
-    C.wear(c, campHero, x.dataset.slot, x.dataset.x || null);
-    Save.save(S); sfx.pick(); choosing = null; again();
+    if (!x.dataset.x) { C.wear(c, campHero, x.dataset.slot, null); Save.save(S); sfx.pick(); choosing = null; return again(); }
+    sfx.pick(); campPreview = { kind: 'wear', id: campHero, slot: x.dataset.slot, x: x.dataset.x }; again();
   }));
   on('chdone', () => { choosing = null; again(); });
   // Swap places with the next hero in the line, in front or behind.
@@ -1249,8 +1402,8 @@ function campScreen(back = map, theme = false) {
   if ($('fwd')) { $('fwd').disabled = lpos === 0; $('bwd').disabled = lpos === line.length - 1; }
   on('fwd', () => moveIn(-1));
   on('bwd', () => moveIn(1));
-  on('done', () => { choosing = null; back(); });
-  on('x', () => { choosing = null; back(); });
+  on('done', () => { choosing = null; campPreview = null; reordering = false; back(); });
+  on('x', () => { choosing = null; campPreview = null; reordering = false; back(); });
 }
 
 let paused = false, resumeWait = null;
@@ -1389,7 +1542,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && B &
 document.addEventListener('pointerdown', (e) => { if ((abilFor || foeFor) && !e.target.closest('#abil') && !e.target.closest('.hcard') && !e.target.closest('.fcard')) closeAbilities(); });
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
-if (params.has('debug')) window.__coo = { get B() { return B; }, Bd, Bt, C, get S() { return S; }, start, title, map, campScreen, intro, finish, refresh, showFoeActs, resync, vis, get busy() { return busy; },
+if (params.has('debug')) window.__coo = { get B() { return B; }, Bd, Bt, C, get S() { return S; }, start, title, map, playerMove, get campHero() { return campHero; }, set campHero(v) { campHero = v; }, campScreen, intro, finish, refresh, showFoeActs, resync, vis, get busy() { return busy; },
   debugHoles: () => { const out = { nulls: 0, novis: 0, off: [] }; B.board.grid.forEach((row, r) => row.forEach((g, c) => { if (!g) { out.nulls++; return; } const v = vis.get(g.id); if (!v) out.novis++; else if (Math.abs(v.x - c) > 0.01 || Math.abs(v.y - r) > 0.01 || v.a < 0.99 || v.s < 0.9) out.off.push([r, c, +v.x.toFixed(2), +v.y.toFixed(2), +v.a.toFixed(2), +v.s.toFixed(2)]); })); const seen = new Map(); B.board.grid.flat().forEach((g) => { const v = g && vis.get(g.id); if (!v) return; const k = Math.round(v.x) + ',' + Math.round(v.y); seen.set(k, (seen.get(k) || 0) + 1); }); out.stacked = [...seen].filter(([, n]) => n > 1).map(([k]) => k); out.dying = dying.length; out.extraVis = vis.size - 64; return out; } };
 
 (async () => {
