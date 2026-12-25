@@ -1311,7 +1311,9 @@ const WEAPON_ICON = { erwin: 'art/wp-erwin.webp', gideon: 'art/wp-gideon.webp', 
 const armorIcon = (id, t) => (id === 'simonus' || id === 'eryss' ? `art/fg-${id}.webp` : `art/ar-${id}-${Math.min(2, t)}.webp`);
 const ARMOR_ICON = new Proxy({}, { get: (_, id) => armorIcon(id, camp().gear[id] ? camp().gear[id].armor : 0) });
 function charmIcon(id) { return `art/ch-${id}.webp`; }
-function keepsakeIcon(id) { return `art/ks-${id}.webp`; }
+// Keepsakes from chapter 5 on have no painted icon yet (art kit Prompt 13); these stand in until they do.
+const KS_STANDIN = { teatin: 'art/gem-oak.webp', lamp: 'art/gem-lantern.webp', wardchip: 'art/fx-ward.webp', seal: 'art/ic-lock.webp' };
+function keepsakeIcon(id) { return KS_STANDIN[id] || `art/ks-${id}.webp`; }
 const coin = (c) => `<img src="${gemIcon(6)}" alt="Crowns">${c.crowns}<img src="art/ic-iron.webp" alt="Iron">${c.iron}`;
 function gearLine(slot, id, t) {
   if (slot === 'weapon') return t ? `+${C.WEAPON_ATTACK[t]} Attack` : 'Their own';

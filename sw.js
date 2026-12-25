@@ -1,5 +1,5 @@
 // Keeps the game playable offline. Bump CACHE with every version.
-const CACHE = 'company-of-the-oak-v0.11.0';
+const CACHE = 'company-of-the-oak-v0.11.1';
 const FILES = ['./', './index.html', './style.css', './src/main.js', './src/board.js', './src/battle.js', './src/sfx.js', './src/save.js', './src/campaign.js', './src/voice.js', './voice/index.json', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png', './icon-maskable.png', './apple-touch-icon.png',
   './fonts/im-fell-english-sc-latin-400-normal.woff2', './fonts/lilita-one-latin-400-normal.woff2', './fonts/nunito-latin-700-normal.woff2', './fonts/nunito-latin-800-normal.woff2',
   './art/pt-erwin.webp', './art/pt-gideon.webp', './art/pt-pike.webp', './art/pt-fox.webp', './art/pt-processed.webp', './art/pt-auger.webp', './art/pt-golem.webp',
