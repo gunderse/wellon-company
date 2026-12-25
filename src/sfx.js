@@ -67,6 +67,12 @@ export const sfx = {
   coin() { tone(1568, 0.1, { type: 'square', vol: 0.04 }); tone(2093, 0.16, { type: 'square', vol: 0.04, at: 0.06 }); },
   extra() { tone(784, 0.25, { type: 'triangle', vol: 0.14 }); tone(1175, 0.4, { type: 'triangle', vol: 0.12, at: 0.12 }); },
   ember() { noise(0.6, { vol: 0.35, freq: 600, slide: 3, type: 'lowpass' }); tone(110, 0.6, { type: 'sawtooth', vol: 0.08, slide: 2 }); },
+  // A hero levels up: a short brass call, then a held chord.
+  fanfare() {
+    [[392, 0], [523, 0.12], [659, 0.24]].forEach(([f, at]) => { tone(f, 0.22, { type: 'sawtooth', vol: 0.05, at }); tone(f, 0.24, { type: 'triangle', vol: 0.12, at }); });
+    [523, 659, 784, 1047].forEach((f) => { tone(f, 1.1, { type: 'triangle', vol: 0.09, at: 0.4, attack: 0.04 }); tone(f, 1.0, { type: 'sawtooth', vol: 0.025, at: 0.4, attack: 0.04 }); });
+    noise(0.5, { vol: 0.08, freq: 6000, at: 0.4, slide: 0.5 });
+  },
   won() { [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.5, { type: 'triangle', vol: 0.14, at: i * 0.12 })); },
   lost() { [392, 330, 262].forEach((f, i) => tone(f, 0.6, { type: 'sine', vol: 0.14, at: i * 0.22 })); },
   shuffle() { for (let i = 0; i < 6; i++) noise(0.06, { vol: 0.1, freq: 1500, at: i * 0.05 }); },

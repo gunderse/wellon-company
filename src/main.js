@@ -597,12 +597,14 @@ function foeBladeLine(f) {
 // An ability's real numbers now, from the hero's stats and the foes' Armor.
 function abilityNowLine(h, a) {
   const live = B.foes.filter(Bt.alive);
-  if (a.id === 'emberstrike' || a.id === 'fingers') {
+  if (a.id === 'emberstrike' || a.id === 'fingers' || a.id === 'hammerfall') {
     const each = live.map((f) => `${f.short} ${Bt.abilityNow(B, h, a, f).harm}`).join(', ');
     return each ? `Harm now: ${each}.` : '';
   }
   const v = Bt.abilityNow(B, h, a);
+  if (v.harm && v.arrows) return `Harm now: ${v.harm} an arrow.`;
   if (v.harm) return `Harm now: ${v.harm} to any foe.`;
+  if (v.mana) return `Each other hero: +${v.mana} mana.`;
   if (v.heal && a.id === 'song') return `Heals ${v.heal} a hero.`;
   if (v.armor) return `${h.short}\u2019s Armor: ${h.armor} to ${v.armor}.`;
   if (a.id === 'lock') return v.clears ? `Clears ${v.clears} now.` : 'No Wither or stone on the board now.';
@@ -715,6 +717,12 @@ async function abilityFx(h, a, fx) {
     case 'tune': bloom('fx-heal', me, { size: 1.5, ms: 800, rise: 20 }); break;
     case 'stars': bloom('fx-sparks', me, { size: 1.4, ms: 700, rise: 16 }); for (let c = 0; c < SIZE; c++) previewPop[c] = 0.4; break;
     case 'ward': for (const x of B.heroes) if (x.life > 0) bloom('fx-wardring', heroEl(x.id), { size: 1.7, ms: 900 }); break;
+    case 'hammerfall': sfx.hit(true); for (const x of fx.hits) { const el = foeEl(x.foe); bloom('fx-fireburst', el, { size: 1.5, ms: 650 }); shake(el); } await wait(300); break;
+    case 'volley': for (const x of fx.hits) { await fly('fx-arrow', me, foeEl(x.foe), { size: 60, ms: 220, arc: 30 }); bloom('fx-sparks', foeEl(x.foe), { size: 1, ms: 350 }); } break;
+    case 'coin': bloom('fx-loot', me, { size: 1.3, ms: 700, rise: 20 }); sfx.coin(); break;
+    case 'smoke': for (const f of B.foes) if (f.life > 0) bloom('fx-puff', foeEl(f.key), { size: 1.6, ms: 900, rise: 10 }); break;
+    case 'verse': bloom('fx-sparks', me, { size: 1.5, ms: 700, rise: 16 }); for (const x of fx.mana || []) fly('fx-sparks', me, heroEl(x.hero), { size: 40, ms: 380, spin: true }); await wait(380); break;
+    case 'starfall': await fly('fx-wardring', me, at, { size: 70, ms: 420, arc: 140, spin: true }); bloom('fx-burst', at, { size: 1.8, ms: 700 }); sfx.blast(); break;
   }
 }
 // A foe's shown move landing.
@@ -1101,6 +1109,8 @@ async function runCast(heroId, abilityId, arg) {
   showHits(fx.hits);
   for (const d of fx.delayed) popText(foeEl(d.foe), `+${d.by} turn${d.by > 1 ? 's' : ''}`, 'slow');
   for (const x of fx.heals || []) popText(heroEl(x.hero), '+' + x.heal, 'heal');
+  for (const x of fx.mana || []) { popText(heroEl(x.hero), '+' + x.n, 'mana'); landPulse(heroEl(x.hero), 0); }
+  if (fx.torn) popText(foeEl(fx.torn), 'Cloak torn!', 'heavy');
   if (fx.coin) floater('+' + fx.coin, 'k6', null, $('crowns'));
   for (const t of fx.turned) { flashes.push({ r: t.r, c: t.c, col: t.t === BLADE ? '#e8eef4' : '#ff9a40', t0: now }); burst(t.r, t.c, t.t, 5); const v = visOf(t.id, t.r, t.c); v.s = 0.5; tween(v, { s: 1 }, 300, ease.back); }
   if (fx.removed) { clearOut(fx.removed.removed.map((x) => ({ ...x }))); stage(fx.removed.spawns); await wait(220); await fall(fx.removed.falls, fx.removed.spawns); }
@@ -1197,6 +1207,7 @@ function title() {
     <p class="lede">Chapter ${CHN}, ${ch.name}. ${won ? `${won} of ${ch.battles.length} battles won.` : 'Ouldeon has a tale to tell.'}</p>
     <div class="pills">${['gentle', 'steady', 'hard'].map((l) => `<button class="pill ${l === lv ? 'on' : ''}" data-lv="${l}">${cap(l)}</button>`).join('')}</div>
     <div class="row">${btn('begin', started ? 'Carry on' : 'Begin the tale', 'primary gold')}</div>
+    ${C.trialOpen(camp()) ? (() => { const t = C.trialFor(camp()), k = camp().trials; return `<div class="row">${btn('trial', `Today\u2019s Trial \u00b7 ${C.TWISTS[t.twist].name}${t.done ? ' \u00b7 won today' : k.streak > 1 && k.last === C.dayBefore(t.trial) ? ` \u00b7 ${k.streak} days in a row` : ''}`, t.done ? 'ghost' : 'ghost trialbtn')}</div>`; })() : ''}
     ${C.roadOpen(camp()) ? `<div class="row">${btn('road', `The Long Road${camp().road.best ? ` \u00b7 best mile ${camp().road.best}` : ''}`, 'ghost')}</div>` : ''}
     <div class="row small">${btn('howto', 'How to play', 'ghost')}${btn('settings', 'Settings', 'ghost')}<a class="ghost book" href="${LIBRARY_URL}"><img src="art/ui-md-ledger.webp" alt="">Library</a></div>
     ${Save.newerSave() ? `<p class="learned">This device holds progress from a newer version of the game (v${Save.newerSave()}). Reload the page to update; until then nothing here is saved, so nothing is lost.</p>` : ''}
@@ -1207,6 +1218,7 @@ function title() {
   }));
   on('begin', () => map());
   on('road', () => { sfx.pick(); intro(C.roadBattle(camp())); });
+  on('trial', () => { sfx.pick(); intro(C.trialFor(camp())); });
   on('howto', () => howto(title));
   on('settings', () => settings(title));
 }
@@ -1315,7 +1327,7 @@ function intro(b, quiet = false) {
     <div class="partyline"><span class="lbl">Front to back${c.joined.length > 1 ? ': tap two heroes to swap places' : ''}</span>${C.lineFor(c, b).map((id, k) => `<button class="hchip swap ${party.includes(id) ? '' : 'rest'}" data-h="${id}"><img src="${Bt.HEROES[id].pic}" alt="">${Bt.HEROES[id].short}${party.includes(id) ? '' : '<i>rests</i>'}</button>`).join('')}</div>
     ${c.grit[b.id] ? `<p class="learned">${gritLine(b, c.grit[b.id])}</p>` : ''}
     ${c.militia > 0 ? `<div class="militia"><img class="mpt" src="art/pt-militia.webp" alt=""><span><b>Militia</b> ${c.militia} freed ${c.militia > 1 ? 'folk wait' : 'person waits'} at the camp. One can come along: 1 more Armor for every hero this battle.</span><span class="step"><button class="ghost small" id="mminus" aria-label="Fewer">\u2212</button><b id="mnum">${Math.min(pendingMilitia, c.militia)}</b><button class="ghost small" id="mplus" aria-label="More">+</button></span></div>` : ''}
-    ${b.road ? `<p class="learned">Mile ${b.road} \u00b7 farthest so far: ${c.road.best ? `mile ${c.road.best}` : 'none yet'}. Pays ${b.iron} Iron and ${b.purse} Crowns.</p>` : b.bounty ? `<p class="learned">Pays ${b.iron} Iron and ${b.purse} Crowns.</p>` : ''}
+    ${b.road ? `<p class="learned">Mile ${b.road} \u00b7 farthest so far: ${c.road.best ? `mile ${c.road.best}` : 'none yet'}. Pays ${b.iron} Iron and ${b.purse} Crowns.</p>` : b.bounty ? `<p class="learned">Pays ${b.iron} Iron and ${b.purse} Crowns.</p>` : b.trial ? `<p class="learned">${b.done ? 'Won today already: a win now pays 10 Crowns. A new Trial comes tomorrow.' : `Pays ${b.iron} Iron and ${b.purse} Crowns${c.trials.last === C.dayBefore(b.trial) ? `, and ${10 * Math.min(4, c.trials.streak)} more for days in a row` : ''}.${c.charms.includes('ember') ? '' : ' The first Trial won also brings the Ember charm.'}`}</p>` : ''}
     <div class="row pinned">${btn('fight', c.won[b.id] ? 'Fight again' : 'Fight', 'primary gold')}${btn('tocamp', campAlert() ? 'Camp first <i class="dot"></i>' : 'Camp first', 'ghost')}</div>`, 'intro');
   if (!quiet) speak(b.id + '-intro');
   let swapFrom = null;
@@ -1384,13 +1396,14 @@ function rewardLine(g) {
 function finish() {
   busy = true; closeAbilities(); cancelPick();
   const won = B.over === 'won', b = B.battle, c = camp();
-  const side = !!(b.bounty || b.road); // a bounty or a mile of the Long Road: no tale after it
+  const side = !!(b.bounty || b.road || b.trial); // a bounty, a mile of the Long Road or a Trial: no tale after it
   const first = won && !side && !c.won[b.id];
   let got = [];
   if (won) { sfx.won(); S.wins++; S.crowns += B.crowns; got = C.award(c, b); for (const g of got) if (g.kind === 'crowns') S.crowns += g.n; if (b.boss) music(HORNS); const l = Bt.front(B.heroes); if (l) setTimeout(() => bark(l.id, 'won', true), 700); }
   let kept = null;
   if (!won) { sfx.lost(); S.losses++; kept = C.lose(c, b, B.crowns); S.crowns += kept.crowns; }
   const asides = C.afterBattle(c, { sung: B.sung, freed: B.freed });
+  const pre = Object.fromEntries(c.joined.map((id) => [id, C.heroStats(id, c)]));
   const ups = C.gainXp(c, B.heroes.map((x) => x.id), b, won);
   got.push(...ups.map((u) => ({ kind: 'level', ...u })));
   const newItems = got.filter((g) => g.kind === 'charm' || g.kind === 'keepsake');
@@ -1408,9 +1421,10 @@ function finish() {
     if (first && b.boss) return chapterOutro(ch, () => map());
     if (b.road) return won ? intro(C.roadBattle(c)) : title();
     if (b.bounty) return bountyBoard(C.CHAPTERS.find((x) => x.id === b.bounty));
+    if (b.trial) return title();
     map();
   };
-  setTimeout(() => {
+  const showEnd = () => {
     dialog(`
       ${won ? '<img class="laurel" src="art/rw-laurel.webp" alt="">' : ''}<div class="h big">${won ? 'Victory' : 'Fallen back'}</div>
       <p>${won ? (b.won || (b.type === 'forgery' ? 'Every line in its place. Nobody will ever know.' : b.type === 'heist' ? 'The last lock clicks open, and nobody heard a thing.' : 'The foes are beaten, and the road goes on.'))
@@ -1430,7 +1444,32 @@ function finish() {
     on('camp', () => campScreen(() => intro(b.road ? C.roadBattle(c) : b)));
     on('replay', () => start(b, seed));
     on('tomap', won && !side ? after : () => map());
-  }, 900);
+  };
+  // A hero who levelled up gets a moment of their own first (Eric, 25 Dec): fanfare, portrait, stats climbing.
+  setTimeout(() => revealLevels(ups, pre, showEnd), 900);
+}
+function revealLevels(ups, pre, then) {
+  const u = ups.shift();
+  if (!u) return then();
+  const c = camp(), H = Bt.HEROES[u.hero], was = pre[u.hero] || C.heroStats(u.hero, c), now = C.heroStats(u.hero, c);
+  const rows = [['life', 'Life'], ['attack', 'Attack'], ['magic', 'Magic'], ['armor', 'Armor']].filter(([k]) => (now[k] || 0) !== (was[k] || 0));
+  const learned = u.learned && H.abilities.find((a) => a.id === u.learned);
+  const pick = u.pick && C.pendingPick(c, u.hero);
+  sfx.fanfare();
+  dialog(`
+    <div class="lvrays" aria-hidden="true"></div>
+    <div class="lvhead"><span class="lvring"><img src="${H.pic}" alt=""></span><b class="lvnum">Level <i>${u.level}</i></b><span class="lvname">${H.name}</span></div>
+    <div class="lvstats">${rows.map(([k, label], i) => `<div class="lvst" style="--d:${0.5 + i * 0.25}s"><span>${label}</span><b data-from="${was[k] || 0}" data-to="${now[k] || 0}">${was[k] || 0}</b><em>+${(now[k] || 0) - (was[k] || 0)}</em></div>`).join('') || '<p class="note">Stronger in ways the numbers don\u2019t show yet.</p>'}</div>
+    ${learned ? `<div class="lvnew" style="--d:${0.6 + rows.length * 0.25}s"><img src="${learned.icon}" alt=""><span><b>Learns ${learned.name}</b>${learned.text} At the camp, choose which two abilities ${H.short} brings.</span></div>` : ''}
+    ${pick ? `<div class="lvnew" style="--d:${0.7 + rows.length * 0.25}s"><img src="${pick.ability.icon}" alt=""><span><b>A choice at the camp</b>How ${pick.ability.name} grows: cheaper, or half charged at the start of every battle.</span></div>` : ''}
+    <div class="row pinned">${btn('lvon', ups.length ? 'Next' : 'Go on', 'primary gold')}</div>`, 'levelup');
+  // Each stat climbs from the old number to the new one.
+  overlay.querySelectorAll('.lvst b').forEach((el, i) => {
+    const a = +el.dataset.from, z = +el.dataset.to, t0 = performance.now() + 500 + i * 250, ms = 700;
+    const tick = (t) => { const k = Math.min(1, Math.max(0, (t - t0) / ms)); el.textContent = Math.round(a + (z - a) * (1 - Math.pow(1 - k, 3))); if (k < 1 && el.isConnected) requestAnimationFrame(tick); else if (el.isConnected) { el.parentNode.classList.add('done'); sfx.coin(); } };
+    requestAnimationFrame(tick);
+  });
+  on('lvon', () => revealLevels(ups, pre, then));
 }
 
 // A new charm or keepsake: what it does, and a button to put it on each hero, with what it would change.
@@ -1459,7 +1498,9 @@ function statDiff(a, b) { return statChanges(a, b).map((d) => `${d.label} ${d.fr
 const WEAPON_ICON = { erwin: 'art/wp-erwin.webp', gideon: 'art/wp-gideon.webp', pike: 'art/wp-pike.webp', fox: 'art/wp-fox.webp', simonus: 'art/wp-simonus.webp', eryss: 'art/wp-eryss.webp' };
 const armorIcon = (id, t) => `art/ar-${id}-${Math.min(2, t)}.webp`;
 const ARMOR_ICON = new Proxy({}, { get: (_, id) => armorIcon(id, camp().gear[id] ? camp().gear[id].armor : 0) });
-function charmIcon(id) { return `art/ch-${id}.webp`; }
+// Painted charms; the Ember charm shows its gem until Prompt 19's art comes.
+const CHARM_ART = new Set(['oak', 'tide', 'lantern', 'shade']);
+function charmIcon(id) { return CHARM_ART.has(id) ? `art/ch-${id}.webp` : `art/gem-${id}.webp`; }
 function keepsakeIcon(id) { return `art/ks-${id}.webp`; }
 const coin = (c) => `<img src="${gemIcon(6)}" alt="Crowns">${c.crowns}<img src="art/ic-iron.webp" alt="Iron">${c.iron}`;
 function gearLine(slot, id, t) {
@@ -1474,7 +1515,7 @@ function campAlert() {
   const forge = c.joined.some((id) => C.canForge(c, S.crowns, id, 'weapon') || C.canForge(c, S.crowns, id, 'armor'));
   const worn = (slot) => new Set(Object.values(c.gear).map((g) => g[slot]));
   const idle = c.charms.some((x) => C.CHARMS[x] && !worn('charm').has(x)) || c.keepsakes.some((x) => C.KEEPSAKES[x] && !worn('keepsake').has(x));
-  return forge || idle || c.joined.some((id) => C.pendingPick(c, id));
+  return forge || idle || c.joined.some((id) => C.pendingPick(c, id) || C.kitWaits(c, id));
 }
 // A hero's level, and how far to the next, under the name on the sheet (the plan's levels; numbers are drafts).
 function levelLine(c, id) {
@@ -1484,6 +1525,18 @@ function levelLine(c, id) {
   return `<span class="lvl"><b>Level ${L}</b><i class="xpbar"><i style="width:${pct}%"></i></i><span>${hi - xp} to level ${L + 1}</span></span>`;
 }
 // At levels 5 and 10 a hero's ability takes one of two forms: Swift or Ready. The choice is kept for good.
+// The abilities a hero brings: two of three once the third is learned (Eric, 25 Dec), chosen here.
+function kitPanel(c, h, st) {
+  const kit = C.kitOf(c, h.id), L = C.heroLevel(c, h.id), learned = L >= C.LEARN_AT;
+  const cost = (a) => Math.max(4, a.cost + ((st.costs || {})[a.id] || 0));
+  const rows = h.abilities.map((a) => {
+    const on = kit.includes(a.id), locked = a.learn && !learned;
+    const side = locked ? `<i class="kitnote">Learned at level ${C.LEARN_AT}</i>` : !learned ? '' : on ? `<button class="ghost small kitleave" data-a="${a.id}">Leave behind</button>` : `<i class="kitnote">Left at camp</i>`;
+    return `<div class="kitrow ${on ? 'on' : 'off'} ${locked ? 'locked' : ''}"><img src="${a.icon}" alt=""><span class="kt"><b>${a.name}${a.quick ? ' <em>quick</em>' : ''}</b><span>${a.text}</span></span><i class="kc">${cost(a)}</i>${side}</div>`;
+  }).join('');
+  const wait = C.kitWaits(c, h.id) ? `<div class="kithead new"><b>New: ${h.abilities.find((a) => a.learn).name}.</b> Two abilities go into battle. Leave one behind, or keep these. ${btn('kitkeep', 'Keep these two', 'ghost small')}</div>` : learned ? '<div class="kithead">Two abilities go into battle; the third waits at the camp.</div>' : '';
+  return `<div class="kit ${C.kitWaits(c, h.id) ? "waits" : ""}">${wait}${rows}</div>`;
+}
 function pickPanel(c, id) {
   const p = C.pendingPick(c, id); if (!p) return '';
   const a = p.ability;
@@ -1568,7 +1621,7 @@ function campScreen(back = map, theme = false) {
     <div class="stats4"><span>Life<b>${st.life}${plus(st.life, h.life)}</b></span><span>Armor<b>${st.armor}${plus(st.armor, h.armor)}</b></span><span>Attack<b>${st.attack}${plus(st.attack, h.attack)}</b></span><span>Magic<b>${st.magic}${plus(st.magic, 0)}</b></span></div>
     ${campHero === 'simonus' ? `<div class="memrow"><span>Memory</span><span class="memo big"><i style="width:${(100 * c.memory) / Bt.MEMORY_MAX}%"></i></span><b>${c.memory} of ${Bt.MEMORY_MAX}</b></div>` : ''}
     ${pickPanel(c, h.id)}
-    <div class="abils">${h.abilities.map((a) => `<span class="ab"><img src="${a.icon}" alt=""><b>${a.name}</b><i>${Math.max(4, a.cost + ((st.costs || {})[a.id] || 0))}</i></span>`).join('')}</div>
+    ${kitPanel(c, h, st)}
     </div><div class="sgr">${slots}</div></div>`;
   dialog(`
     <button class="close" id="x" aria-label="Back"></button>
@@ -1589,6 +1642,8 @@ function campScreen(back = map, theme = false) {
   });
   on('pvno', () => { campPreview = null; sfx.pick(); again(); });
   on('reorder', () => { reordering = !reordering; reorderFrom = null; sfx.pick(); again(); });
+  overlay.querySelectorAll('.kitleave').forEach((x) => x.addEventListener('click', () => { const kit = C.kitOf(c, campHero), all = Bt.HEROES[campHero].abilities.map((a) => a.id); const out = all.find((id) => !kit.includes(id)); if (C.setKit(c, campHero, kit.map((id) => (id === x.dataset.a ? out : id)))) { sfx.ember(); Save.save(S); } again(); }));
+  on('kitkeep', () => { C.setKit(c, campHero, C.kitOf(c, campHero)); sfx.pick(); Save.save(S); again(); });
   overlay.querySelectorAll('.hpick').forEach((x) => x.addEventListener('click', () => {
     sfx.pick();
     if (reordering) {

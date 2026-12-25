@@ -2,7 +2,7 @@
 // against up to three foes. Every name, number and line here is Claude's draft for Eric to change.
 import { SIZE, EMBER, OAK, TIDE, LANTERN, SHADE, BLADE, CROWN, WITHER, COLOURS, newBoard, step, allMoves, swapCells, swapMatches, reshuffle, hasMove, lookahead, rng, removeCells, spreadWither, layWither, layLocks, layStone, layColumn, bloomWither, witherCount, dealRow, nextRow } from './board.js';
 
-export const VERSION = '0.16.0';
+export const VERSION = '0.17.0';
 export const MANA_MAX = 16;
 // Once a third of the board is grey, every colour match gives half the mana.
 export const CHOKE = Math.ceil((SIZE * SIZE) / 3);
@@ -13,22 +13,26 @@ export const HEROES = {
   erwin: { id: 'erwin', role: 'Blacksmith of Dove\u2019s Landing', name: 'Erwin Teluron', short: 'Erwin', pic: 'art/pt-erwin.webp', life: 110, attack: 9, armor: 2, colours: [EMBER, OAK],
     abilities: [
       { id: 'emberstrike', name: 'Ember Strike', cost: 10, target: 'foe', icon: 'art/ab-emberstrike.webp', text: 'Strike your target for twice Erwin\u2019s Attack, and every Blade on the board turns to Ember.' },
+      { id: 'hammerfall', name: 'Hammerfall', cost: 11, learn: true, icon: 'art/fx-fireburst.webp', text: 'The hammer comes down on the whole line: every foe takes one and a half times Erwin\u2019s Attack, less its Armor.' },
       { id: 'holdline', name: 'Hold the Line', cost: 12, icon: 'art/ab-holdline.webp', text: 'For three foe turns, Erwin takes every blow meant for the company, with 3 more Armor.' },
     ] },
   gideon: { id: 'gideon', role: 'The last of the forestmen', name: 'Gideon Castell', short: 'Gideon', pic: 'art/pt-gideon.webp', life: 80, attack: 7, armor: 1, colours: [OAK, LANTERN],
     abilities: [
       { id: 'longbow', name: 'Longbow Shot', cost: 8, target: 'foe', icon: 'art/ab-longbow.webp', text: 'An arrow at any foe, not only the front one: two and a half times Gideon\u2019s Attack, and Armor doesn\u2019t stop it.' },
       { id: 'cover', name: 'Forest Cover', cost: 6, quick: true, icon: 'art/ab-cover.webp', text: 'For two foe turns no foe can strike Gideon. Your turn goes on.' },
+      { id: 'volley', name: 'Volley', cost: 9, learn: true, icon: 'art/fx-arrow.webp', text: 'Three arrows at once, each at a foe of its own: Gideon\u2019s Attack each, and Armor doesn\u2019t stop them.' },
     ] },
   pike: { id: 'pike', role: 'Forger, of the ship the Wren', name: 'Pike Daggert', short: 'Pike', pic: 'art/pt-pike.webp', life: 70, attack: 5, armor: 0, colours: [EMBER, TIDE],
     abilities: [
       { id: 'orders', name: 'Forged Orders', cost: 12, target: 'gem', icon: 'art/ab-orders.webp', text: 'Tap a gem: every gem of that colour becomes a Blade.' },
       { id: 'fineprint', name: 'Fine Print', cost: 6, quick: true, target: 'foe', icon: 'art/ab-fineprint.webp', text: 'Your target\u2019s next move comes two turns later. Your turn goes on.' },
+      { id: 'coin', name: 'Counterfeit Coin', cost: 7, learn: true, icon: 'art/gem-crown.webp', text: 'Five gems on the board become Crowns. Crowns that line up pay out, and four in a line earns an extra turn.' },
     ] },
   fox: { id: 'fox', role: 'Nobleman by day, thief by night', name: 'The Fox', short: 'The Fox', pic: 'art/pt-fox.webp', life: 75, attack: 6, armor: 0, colours: [SHADE, LANTERN],
     abilities: [
       { id: 'fingers', name: 'Light Fingers', cost: 8, target: 'foe', icon: 'art/ab-fingers.webp', text: 'Lift a purse: your target\u2019s next move comes a turn later, you take 12 Crowns, and it takes The Fox\u2019s Attack in harm.' },
       { id: 'lock', name: 'Pick the Lock', cost: 6, quick: true, icon: 'art/ab-lock.webp', text: 'Clears up to six Wither tiles, or stone. Your turn goes on.' },
+      { id: 'smoke', name: 'Smoke and Mirrors', cost: 8, quick: true, learn: true, icon: 'art/fx-puff.webp', text: 'Every foe\u2019s next move comes a turn later. Your turn goes on.' },
     ] },
 };
 // Chapter 5's bard. The plan's draft: his song gives the taken back their memories and takes his own,
@@ -37,12 +41,14 @@ HEROES.simonus = { id: 'simonus', role: 'A bard with no past he remembers', name
   abilities: [
     { id: 'song', name: 'The Song That Remembers', cost: 14, target: 'foe', memory: true, icon: 'art/ab-song.webp', text: 'Heals every hero for 16. Your target, if it\u2019s one of the taken at half Life or less (a quarter, for a captain), remembers who it was and is freed.' },
     { id: 'tune', name: 'Campfire Tune', cost: 7, quick: true, icon: 'art/ab-tune.webp', text: 'For the next three foe turns, every hero is healed for 5 after the foes move. Your turn goes on.' },
+    { id: 'verse', name: 'Rousing Verse', cost: 9, learn: true, icon: 'art/fx-sparks.webp', text: 'A marching verse: every other hero gains 4 mana.' },
   ] };
 // Chapter 7's warden (canon: Eryss, twelfth warden of Greyveil, reads the stars; free to travel, Eric).
 HEROES.eryss = { id: 'eryss', role: 'Twelfth Warden of Greyveil', name: 'Eryss', short: 'Eryss', pic: 'art/pt-eryss.webp', life: 68, attack: 5, armor: 0, colours: [LANTERN, SHADE],
   abilities: [
     { id: 'stars', name: 'Read the Stars', cost: 6, quick: true, target: 'stars', icon: 'art/ab-stars.webp', text: 'See another row beside the one about to fall, and choose which of the two falls next. Your turn goes on.' },
     { id: 'ward', name: 'The Ward', cost: 10, icon: 'art/ab-ward.webp', text: 'For the next foe turn, every blow on the company is turned aside.' },
+    { id: 'starfall', name: 'Starfall', cost: 11, target: 'foe', learn: true, icon: 'art/fx-wardring.webp', text: 'A star comes down on your target: twice Eryss\u2019s Attack, Armor doesn\u2019t stop it, and a cloak it strikes is torn.' },
   ] };
 // What the Song costs Simonus each time, out of MEMORY_MAX. It doesn't come back.
 export const MEMORY_MAX = 100, SONG_MEMORY = 3;
@@ -175,15 +181,15 @@ export const GUESTS = {
   // From the Tales [Tales; Eric 25 Dec: "yes include sorsha and others"]. Their moves are the plan's drafts.
   // Sorsha, the healer princess of House Sorren who plants an acorn in the Wither: Larchbloom mends every hero
   // and turns Wither tiles back to Oak.
-  sorsha: { id: 'sorsha', name: 'Sorsha', pic: 'art/fx-heal.webp', every: 5, mend: 10, bloom: 3, prefer: 1, move: 'Larchbloom', text: 'mends every hero for 10 and plants three Wither tiles back into Oak gems' },
+  sorsha: { id: 'sorsha', name: 'Sorsha', pic: 'art/pt-sorsha.webp', every: 5, mend: 10, bloom: 3, prefer: 1, move: 'Larchbloom', text: 'mends every hero for 10 and plants three Wither tiles back into Oak gems' },
   // Maren, the herbalist who walks into the poisoned lands and reads symptoms, not stories: her cure turns
   // Wither tiles back into gems.
-  maren: { id: 'maren', name: 'Maren', pic: 'art/fx-puff.webp', every: 4, bloom: 5, move: 'Read the Symptoms', text: 'cures five Wither tiles, turning them back into gems' },
+  maren: { id: 'maren', name: 'Maren', pic: 'art/pt-maren.webp', every: 4, bloom: 5, move: 'Read the Symptoms', text: 'cures five Wither tiles, turning them back into gems' },
   // Hadley, the stable hand, and Tempest, the warhorse that chose him: a charge through the line to the foe
   // at the back.
-  hadley: { id: 'hadley', name: 'Hadley and Tempest', short: 'Tempest', pic: 'art/fx-warcry.webp', every: 5, harm: 20, back: true, move: 'Tempest\u2019s Charge', text: 'charges through the line and strikes the foe at the back for 20, whatever its Armor' },
+  hadley: { id: 'hadley', name: 'Hadley and Tempest', short: 'Tempest', pic: 'art/pt-hadley.webp', every: 5, harm: 20, back: true, move: 'Tempest\u2019s Charge', text: 'charges through the line and strikes the foe at the back for 20, whatever its Armor' },
   // Dael, the wandering bard who plays Lira's instrument, which carries memory: every hero gains mana.
-  dael: { id: 'dael', name: 'Dael', pic: 'art/ab-tune.webp', every: 6, mana: 3, move: 'Lira\u2019s Instrument', text: 'plays, and every hero gains 3 mana' },
+  dael: { id: 'dael', name: 'Dael', pic: 'art/pt-dael.webp', every: 6, mana: 3, move: 'Lira\u2019s Instrument', text: 'plays, and every hero gains 3 mana' },
   ouldeon: { id: 'ouldeon', name: 'Ouldeon', pic: 'art/pt-ouldeon.webp', every: 7, frees: true, mend: 12, move: 'White Sun', text: 'frees every one of the taken who stands, or, with none, mends every hero for 12' },
 };
 export const FIGHTS = [
@@ -205,7 +211,10 @@ export function newBattle({ seed = 1, fight = 0, party = PARTY, level = 'steady'
     const H = HEROES[id], st = stats ? stats(id) : {};
     const life = st.life ?? H.life;
     // A level's Swift pick makes one ability cheaper (the camp's heroStats says which).
-    const abilities = H.abilities.map((a) => (st.costs && st.costs[a.id] ? { ...a, cost: Math.max(4, a.cost + st.costs[a.id]) } : a));
+    // Each hero brings two abilities: the first two, or, once a third is learned, the two chosen at the camp.
+    const kit = st.kit && st.kit.length === 2 ? H.abilities.filter((a) => st.kit.includes(a.id)) : H.abilities.filter((a) => !a.learn);
+    const less = F.twist === 'swift' ? 2 : 0;
+    const abilities = kit.map((a) => { const d = (st.costs && st.costs[a.id]) || 0; return d || less ? { ...a, cost: Math.max(4, a.cost + d - less) } : a; });
     return { ...H, abilities, life, max: life, attack: st.attack ?? H.attack, armor: (st.armor ?? H.armor) + militia, magic: st.magic ?? 0,
       mana: Math.min(MANA_MAX, st.mana || 0), ward: st.ward || 0, guard: 0, cover: 0 };
   });
@@ -216,9 +225,13 @@ export function newBattle({ seed = 1, fight = 0, party = PARTY, level = 'steady'
     // Moves start staggered so they don't all land on the same turn.
     // A heist's alarm comes later on Gentle and after each loss there, sooner on Hard (balance pass, 25 Dec).
     const late = d.move.alarm ? Math.max(0, ({ gentle: 4, steady: 2, hard: 0 }[level] ?? 2) + Math.min(3, grit)) : 0;
-    return { ...d, key: id + i, max: life, life, move: d.move, step: 0, left: d.move.every + i + delay + late, sped: false, slips: 0 };
+    // A Trial's Restless foes twist: every move a turn sooner.
+    const soon = F.twist === 'haste' ? 1 : 0;
+    return { ...d, key: id + i, max: life, life, move: d.move, step: 0, left: Math.max(1, d.move.every + i + delay + late - soon), sped: false, slips: 0 };
   });
   const wither = { spread: F.spread ?? WITHER_PACE.spread, every: F.spreadEvery ?? WITHER_PACE.every, grow: F.grow || 0 };
+  // A Trial's Thick grey twist: the Wither creeps every foe turn, and a tile more each time.
+  if (F.twist === 'creep') { wither.every = 1; wither.spread = (wither.spread || 1) + 1; }
   const board = newBoard(seed), setup = rng(seed ^ 0x51ed);
   if (F.startWither) layWither(board, F.startWither, setup);
   if (F.heist) layLocks(board, F.heist.locks, setup);
@@ -228,6 +241,7 @@ export function newBattle({ seed = 1, fight = 0, party = PARTY, level = 'steady'
   const goal = F.goal ? { need: { ...F.goal.need }, got: Object.fromEntries(Object.keys(F.goal.need).map((k) => [k, 0])), left: F.goal.moves + ({ gentle: 3, steady: 0, hard: -2 }[level] || 0) + Math.min(3, grit) } : null;
   if (goal && goal.need[WITHER] && F.startWither) goal.need[WITHER] = F.startWither;
   const heist = F.heist ? { locks: F.heist.locks, got: 0 } : null;
+  bladeK = F.twist === 'double' ? 1.5 : 1;
   return { seed, level, fight, battle: F, type: F.type || 'fight', goal, heist, lostWhy: null, wither, foeTurns: 0, board, heroes, foes, target: 0, turn: 'hero', crowns: 0, over: null, turns: 0, ai: rng(seed ^ 0x9e3779b9), log: { casts: {}, harm: {} },
     memory, sung: 0, freed: 0, freedKeys: [], militia, tune: 0, called: 0,
     guest: F.guest && GUESTS[F.guest] ? { ...GUESTS[F.guest], left: GUESTS[F.guest].every } : null };
@@ -247,8 +261,9 @@ export function struckHero(B, back = false) {
 export const armorOf = (h) => h.armor + (h.guard > 0 ? 3 : 0);
 export const choked = (B) => witherCount(B.board.grid) >= CHOKE;
 
+let bladeK = 1; // a Trial's Sharp blades twist, set for the battle being played
 export function strikeHarm(attack, s) {
-  const base = attack * (1 + 0.5 * (s.size - 3));
+  const base = attack * bladeK * (1 + 0.5 * (s.size - 3));
   return Math.round(s.longest >= 5 ? base * 2 : base);
 }
 export const grazeHarm = (attack) => Math.max(1, Math.round(attack * 0.25));
@@ -278,6 +293,7 @@ export const magicK = (h) => 1 + 0.1 * (h.magic || 0);
 
 // Apply one round's results for whoever's turn it is. Returns what happened, for the screen.
 export function applyStep(B, st) {
+  bladeK = B.battle && B.battle.twist === 'double' ? 1.5 : 1;
   const out = { mana: [], hits: [], coin: 0, sped: [] };
   if (B.turn === 'hero') {
     const half = choked(B);
@@ -395,6 +411,21 @@ export function cast(B, heroId, abilityId, arg = null) {
       break;
     }
     case 'ward': B.wardTurns = 1; fx.status = 'ward'; break;
+    case 'hammerfall': for (const f of B.foes.filter(alive)) fx.hits.push({ foe: f.key, harm: hurt(B, f, Math.max(1, Math.round(h.attack * 1.5 * magicK(h)) - f.armor), a.id), heavy: true }); break;
+    case 'volley': for (let i = 0; i < 3; i++) { const live = B.foes.filter(alive); if (!live.length) break; const f = live[Math.floor(B.ai() * live.length)]; fx.hits.push({ foe: f.key, harm: hurt(B, f, Math.round(h.attack * magicK(h)), a.id) }); } break;
+    case 'coin': {
+      const cells = []; for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) { const g = grid[r][c]; if (g.t < BLADE && !g.lock) cells.push([r, c]); }
+      for (let i = 0; i < 5 && cells.length; i++) { const [r, c] = cells.splice(Math.floor(B.ai() * cells.length), 1)[0]; grid[r][c].t = CROWN; fx.turned.push({ r, c, id: grid[r][c].id, t: CROWN }); }
+      fx.settle = true;
+      break;
+    }
+    case 'smoke': for (const f of B.foes.filter(alive)) { f.left += 1; fx.delayed.push({ foe: f.key, by: 1 }); } break;
+    case 'verse': for (const o of B.heroes) if (o !== h && alive(o) && o.mana < MANA_MAX) { const n = Math.min(4, MANA_MAX - o.mana); o.mana += n; (fx.mana = fx.mana || []).push({ hero: o.id, n }); } break;
+    case 'starfall': {
+      fx.hits.push({ foe: foeArg.key, harm: hurt(B, foeArg, Math.round(h.attack * 2 * magicK(h)), a.id), heavy: true });
+      if (foeArg.veil && alive(foeArg)) { foeArg.torn = TORN_FOR; foeArg.tear = 0; fx.torn = foeArg.key; }
+      break;
+    }
     case 'lock': {
       const cells = [];
       for (let r = 0; r < SIZE && cells.length < 6; r++) for (let c = 0; c < SIZE && cells.length < 6; c++) if (grid[r][c].t === WITHER) cells.push([r, c]);
@@ -410,6 +441,7 @@ export function cast(B, heroId, abilityId, arg = null) {
 // What a foe's Blades would do now: three in a line, on the hero they would strike. Only the foe in front
 // strikes with Blades, but every foe's card shows its number (Eric, 25 Dec: foes show their attack's harm).
 export function foeBlade(B, f, n = 3) {
+  bladeK = B.battle && B.battle.twist === 'double' ? 1.5 : 1;
   const h = struckHero(B);
   if (!h) return 0;
   return Math.max(1, strikeHarm(f.attack, { size: n, longest: n }) - armorOf(h));
@@ -427,6 +459,11 @@ export function abilityNow(B, h, a, f = null) {
     case 'tune': return { heal: 5, turns: 3 };
     case 'holdline': return { armor: h.armor + 3, turns: 3 };
     case 'cover': return { turns: 2 };
+    case 'hammerfall': return foe ? { harm: Math.max(1, Math.round(h.attack * 1.5 * mk) - foe.armor) } : {};
+    case 'volley': return { harm: Math.round(h.attack * mk), arrows: 3 };
+    case 'starfall': return { harm: Math.round(h.attack * 2 * mk) };
+    case 'smoke': return { delay: 1 };
+    case 'verse': return { mana: 4 };
     case 'lock': { let n = 0; for (const row of B.board.grid) for (const c of row) if (c.t === WITHER) n++; return { clears: Math.min(6, n) }; }
     default: return {};
   }
@@ -493,7 +530,7 @@ export function foesAct(B) {
     if (m.escape) { f.slips++; act.slip = f.slips; if (f.slips >= m.escape) { B.over = 'lost'; B.lostWhy = 'escaped'; } }
     // A foe with more than one move goes on to the next, and shows it.
     if (f.moves) { f.step = (f.step + 1) % f.moves.length; f.move = f.moves[f.step]; }
-    f.left = f.move.every;
+    f.left = Math.max(1, f.move.every - (B.battle.twist === 'haste' ? 1 : 0));
     acts.push(act);
     checkOver(B);
   }
@@ -641,6 +678,8 @@ export function botCast(B) {
       if (a.id === 'holdline' && B.heroes.some((x) => x.guard > 0)) continue;
       if (a.id === 'cover' && h.cover > 0) continue;
       if (a.id === 'stars') continue; // the bot doesn't read the stars
+      if (a.id === 'verse' && B.heroes.filter((x) => x !== h && alive(x) && x.mana < MANA_MAX - 6).length < 2) continue;
+      if (a.id === 'smoke' && !B.foes.some((f) => alive(f) && f.left <= 1)) continue;
       if (a.id === 'ward' && (B.wardTurns > 0 || !B.foes.some((f) => alive(f) && f.left <= 1))) continue;
       if (a.id === 'tune' && (B.tune > 0 || B.heroes.filter(alive).every((x) => x.life > x.max * 0.7))) continue;
       // The bot sings only when it frees someone or the company is hurting, since the Song costs Memory.

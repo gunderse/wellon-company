@@ -37,6 +37,8 @@ export const tierCap = (camp) => (camp && CHAPTERS[5] && chapterOpen(camp, CHAPT
 
 export const CHARMS = {
   oak: { id: 'oak', name: 'Oak charm', text: '12 more Life.', life: 12 },
+  // Won from a first Today's Trial (the plan's draft).
+  ember: { id: 'ember', name: 'Ember charm', text: '1 more Attack.', attack: 1 },
   tide: { id: 'tide', name: 'Tide charm', text: 'Starts each battle with 4 mana.', mana: 4 },
   lantern: { id: 'lantern', name: 'Lantern charm', text: '2 more Magic: abilities strike 20% harder.', magic: 2 },
   shade: { id: 'shade', name: 'Shade charm', text: '1 more Armor.', armor: 1 },
@@ -376,6 +378,8 @@ export function blankCamp() {
     bounties: {}, // chapter id -> bounties won there
     playtest: false, // Settings' Playtest switch: everything open
     road: { at: 1, best: 0 }, // the Long Road: the mile the company is on, and the farthest it has come
+    kit: {}, // hero id -> the two abilities brought into battle, once a third is learned
+    trials: { last: '', won: 0, streak: 0 }, // Today's Trial: the last day won, how many in all, days in a row
   };
 }
 
@@ -409,6 +413,8 @@ export function checkCamp(c) {
   }
   if (c.bounties && typeof c.bounties === 'object') for (const [k, v] of Object.entries(c.bounties)) if (/^c\d{1,2}$/.test(k) && n(v, 1e6) !== null) out.bounties[k] = n(v, 1e6);
   if (typeof c.playtest === 'boolean') out.playtest = c.playtest;
+  if (c.kit && typeof c.kit === 'object') for (const [k, v] of Object.entries(c.kit)) if (/^[a-z]{2,20}$/.test(k) && Array.isArray(v) && v.length === 2 && v.every((x) => typeof x === 'string' && /^[a-z]{2,20}$/.test(x))) out.kit[k] = [...v];
+  if (c.trials && typeof c.trials === 'object') { if (typeof c.trials.last === 'string' && /^(\d{4}-\d{2}-\d{2})?$/.test(c.trials.last)) out.trials.last = c.trials.last; if (n(c.trials.won, 1e6) !== null) out.trials.won = n(c.trials.won, 1e6); if (n(c.trials.streak, 1e6) !== null) out.trials.streak = n(c.trials.streak, 1e6); }
   if (c.road && typeof c.road === 'object') { if (n(c.road.at, 1e4) >= 1) out.road.at = n(c.road.at, 1e4); if (n(c.road.best, 1e4) !== null) out.road.best = n(c.road.best, 1e4); }
   if (Array.isArray(c.seen)) out.seen = [...new Set(c.seen.filter((x) => typeof x === 'string' && x.length < 40))].slice(-600);
   if (c.gear && typeof c.gear === 'object') for (const id of Object.keys(out.gear)) {
@@ -431,7 +437,7 @@ export function checkCamp(c) {
 // A hero's stats with their gear on: Life, Armor, Attack and Magic, plus the small rule changes.
 export function heroStats(id, camp) {
   const base = gearStats(id, camp), L = levelStats(id, camp);
-  return { ...base, life: base.life + L.life, attack: base.attack + L.attack, magic: base.magic + L.magic, mana: base.mana + L.mana, costs: L.costs, level: L.level };
+  return { ...base, life: base.life + L.life, attack: base.attack + L.attack, magic: base.magic + L.magic, mana: base.mana + L.mana, costs: L.costs, level: L.level, kit: kitOf(camp, id) };
 }
 function gearStats(id, camp) {
   const H = HEROES[id], g = (camp && camp.gear[id]) || { weapon: 0, armor: 0, charm: null, keepsake: null };
@@ -440,7 +446,7 @@ function gearStats(id, camp) {
   return {
     life: H.life + (ch.life || 0) + (ks.life || 0) + ar.life,
     armor: H.armor + (ch.armor || 0) + ar.armor,
-    attack: H.attack + WEAPON_ATTACK[g.weapon || 0],
+    attack: H.attack + WEAPON_ATTACK[g.weapon || 0] + (ch.attack || 0),
     magic: (H.magic || 0) + (ch.magic || 0) + (ks.magic || 0),
     mana: (ch.mana || 0) + (ks.mana || 0),
     ward: ks.ward || 0,
@@ -474,6 +480,16 @@ export const partyFor = (camp, b) => lineFor(camp, b).slice(0, 4);
 // What a won battle gives. Returns the list of rewards, for the screen; changes `camp`.
 export function award(camp, b) {
   // A bounty or a mile of the Long Road pays Iron and Crowns, and moves its own count on.
+  // Today's Trial pays once a day; days in a row pay a little more, and the first one ever brings the Ember charm.
+  if (b.trial) {
+    const t = camp.trials;
+    if (t.last === b.trial) return [{ kind: 'crowns', n: 10 }];
+    t.streak = t.last === dayBefore(b.trial) ? t.streak + 1 : 1; t.won++; t.last = b.trial;
+    camp.iron += b.iron;
+    const got = [{ kind: 'iron', n: b.iron }, { kind: 'crowns', n: b.purse + 10 * Math.min(4, t.streak - 1) }];
+    if (!camp.charms.includes('ember')) { camp.charms.push('ember'); got.push({ kind: 'charm', id: 'ember' }); }
+    return got;
+  }
   if (b.bounty || b.road) {
     if (b.bounty) camp.bounties[b.bounty] = (camp.bounties[b.bounty] || 0) + 1;
     if (b.road) { camp.road.best = Math.max(camp.road.best, b.road); camp.road.at = b.road + 1; }
@@ -511,7 +527,7 @@ export const GRIT_MAX = 3;
 export function lose(camp, b, crowns = 0) {
   // The Long Road ends where the company falls; the next walk starts again at the first mile.
   if (b.road) { camp.road.at = 1; return { crowns: Math.floor(crowns / 2), grit: 0, learned: false, roadEnd: b.road }; }
-  if (b.bounty) return { crowns: Math.floor(crowns / 2), grit: 0, learned: false };
+  if (b.bounty || b.trial) return { crowns: Math.floor(crowns / 2), grit: 0, learned: false };
   const was = camp.grit[b.id] || 0;
   if (!camp.won[b.id] && was < GRIT_MAX) camp.grit[b.id] = was + 1;
   return { crowns: Math.floor(crowns / 2), grit: camp.grit[b.id] || 0, learned: (camp.grit[b.id] || 0) > was };
@@ -586,6 +602,34 @@ export function bountiesFor(camp, ch) {
     };
   });
 }
+// ---------- Today's Trial ----------
+// One battle a day, the same for everyone on that day, with a twist on the rules (the plan's draft, Eric 25 Dec:
+// "other ideas you have to make it more fun"). It opens after chapter 2.
+export const TWISTS = {
+  double: { name: 'Sharp blades', text: 'Blades strike half again as hard, for both sides.' },
+  creep: { name: 'Thick grey', text: 'The Wither creeps every foe turn, a tile more each time.' },
+  swift: { name: 'Quick hands', text: 'Every ability costs 2 less mana.' },
+  haste: { name: 'Restless foes', text: 'Every foe moves a turn sooner.' },
+};
+export const trialOpen = (camp) => chapterDone(camp, CHAPTERS[1]) || !!camp.playtest;
+export const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+export function dayBefore(key) { const [y, m, d] = key.split('-').map(Number); return dayKey(new Date(y, m - 1, d - 1)); }
+export function trialFor(camp, key = dayKey()) {
+  const r = rng(hashId('trial' + key));
+  const done = CHAPTERS.filter((ch) => chapterDone(camp, ch));
+  const from = done.length ? done : CHAPTERS.slice(0, 2);
+  const ch = pick(from, r), i = CHAPTERS.indexOf(ch);
+  const pool = [...new Set(ch.battles.flatMap((b) => b.foes || []))].filter(fieldFoe);
+  const fights = ch.battles.filter((b) => !b.boss && (b.foes || []).length && !b.type);
+  const hp = fights.length ? fights.reduce((a, b) => a + (b.hp || 1), 0) / fights.length : 1;
+  const twist = pick(Object.keys(TWISTS), r);
+  const foes = Array.from({ length: 3 }, () => pick(pool.length ? pool : ['farmhand'], r));
+  return {
+    id: 'trial', trial: key, twist, foes, name: `Today\u2019s Trial: ${TWISTS[twist].name}`, hp: +(hp * 1.35).toFixed(2), iron: 3, purse: 40 + 8 * i,
+    startWither: twist === 'creep' ? 6 : 0, done: camp.trials.last === key,
+    intro: `${TWISTS[twist].text} One battle a day, the same for everyone today. Win it for Iron and Crowns, more for days in a row.`,
+  };
+}
 // The Long Road opens once Vile is driven off: one battle after another, the Wither heavier at every mile,
 // with a boss every fifth mile. A fall ends the walk; the farthest mile is kept.
 export const roadOpen = (camp) => !!camp.won.c9b5 || !!camp.playtest;
@@ -612,6 +656,24 @@ export function roadBattle(camp) {
 export const XP_AT = [0, 0, 40, 100, 180, 280, 400, 540, 700, 880, 1080, 1300]; // the experience each level needs
 export const LEVEL_MAX = XP_AT.length - 1;
 export const PICK_AT = [5, 10];
+// A third ability comes at this level (Eric, 25 Dec: "yes learn a third ability later"); the camp chooses which
+// two each hero brings into battle.
+export const LEARN_AT = 4;
+export function kitOf(camp, id) {
+  const all = HEROES[id].abilities, base = all.filter((a) => !a.learn).map((a) => a.id);
+  if (heroLevel(camp, id) < LEARN_AT) return base;
+  const k = camp && camp.kit && camp.kit[id];
+  return Array.isArray(k) && k.length === 2 && k.every((x) => all.some((a) => a.id === x)) && k[0] !== k[1] ? [...k] : base;
+}
+// Bring an ability, leaving out whichever of the two was brought longest ago... simply: swap it for `out`.
+export function setKit(camp, id, ids) {
+  const all = HEROES[id].abilities;
+  if (heroLevel(camp, id) < LEARN_AT || ids.length !== 2 || ids[0] === ids[1] || !ids.every((x) => all.some((a) => a.id === x))) return false;
+  camp.kit[id] = all.map((a) => a.id).filter((x) => ids.includes(x));
+  return true;
+}
+// A hero who has learned a third ability but whose kit has never been chosen: the camp points it out.
+export const kitWaits = (camp, id) => heroLevel(camp, id) >= LEARN_AT && !(camp.kit && camp.kit[id]);
 export const levelOf = (xp = 0) => { let L = 1; while (L < LEVEL_MAX && xp >= XP_AT[L + 1]) L++; return L; };
 export const heroLevel = (camp, id) => levelOf((camp && camp.xp && camp.xp[id]) || 0);
 export function levelStats(id, camp) {
@@ -619,7 +681,7 @@ export function levelStats(id, camp) {
   const out = { level: L, life: Math.round(H.life / 40) * up, attack: Math.floor(up / 4), magic: Math.floor(L / 5), mana: 0, costs: {} };
   const picks = (camp && camp.picks && camp.picks[id]) || {};
   PICK_AT.forEach((at, k) => {
-    const a = H.abilities[k]; if (!a || L < at || !picks[at]) return;
+    const a = H.abilities.filter((x) => !x.learn)[k]; if (!a || L < at || !picks[at]) return;
     if (picks[at] === 'swift') out.costs[a.id] = -2;
     else out.mana += Math.ceil(a.cost / 2);
   });
@@ -628,7 +690,7 @@ export function levelStats(id, camp) {
 // The choice waiting at level 5 or 10 for a hero, if any: { at, ability }.
 export function pendingPick(camp, id) {
   const L = heroLevel(camp, id), picks = (camp.picks && camp.picks[id]) || {};
-  for (const [k, at] of PICK_AT.entries()) if (L >= at && !picks[at]) return { at, ability: HEROES[id].abilities[k] };
+  for (const [k, at] of PICK_AT.entries()) if (L >= at && !picks[at]) return { at, ability: HEROES[id].abilities.filter((x) => !x.learn)[k] };
   return null;
 }
 export function choosePick(camp, id, at, form) {
@@ -639,14 +701,15 @@ export function choosePick(camp, id, at, form) {
 // Experience after a battle: the four who fought take it all, those resting a third, a lost battle a third
 // of that. Returns who went up a level, for the screen.
 export function gainXp(camp, party, b, won) {
-  const ch = chapterOf(b), i = ch ? CHAPTERS.indexOf(ch) : b.road ? Math.min(8, 4 + Math.floor(b.road / 3)) : b.bounty ? CHAPTERS.findIndex((c) => c.id === b.bounty) : 0;
+  const ch = chapterOf(b), i = ch ? CHAPTERS.indexOf(ch) : b.road ? Math.min(8, 4 + Math.floor(b.road / 3)) : b.bounty ? CHAPTERS.findIndex((c) => c.id === b.bounty) : b.trial ? 4 : 0;
   const base = Math.round((8 + 2 * Math.max(0, i)) * (b.boss ? 1.5 : 1) * (won ? 1 : 1 / 3));
   const ups = [];
   for (const id of camp.joined) {
     const before = heroLevel(camp, id);
     camp.xp[id] = (camp.xp[id] || 0) + (party.includes(id) ? base : Math.round(base / 3));
     const after = heroLevel(camp, id);
-    if (after > before) ups.push({ hero: id, level: after, pick: PICK_AT.some((at) => before < at && after >= at) });
+    const third = HEROES[id].abilities.find((a) => a.learn);
+    if (after > before) ups.push({ hero: id, from: before, level: after, pick: PICK_AT.some((at) => before < at && after >= at), learned: third && before < LEARN_AT && after >= LEARN_AT ? third.id : null });
   }
   return ups;
 }
