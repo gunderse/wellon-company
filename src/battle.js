@@ -2,7 +2,7 @@
 // against up to three foes. Every name, number and line here is Claude's draft for Eric to change.
 import { SIZE, EMBER, OAK, TIDE, LANTERN, SHADE, BLADE, CROWN, WITHER, COLOURS, newBoard, step, allMoves, swapCells, swapMatches, reshuffle, hasMove, lookahead, rng, removeCells, spreadWither, layWither, layLocks, layStone, layColumn, witherCount, dealRow, nextRow } from './board.js';
 
-export const VERSION = '0.12.1';
+export const VERSION = '0.13.0';
 export const MANA_MAX = 16;
 // Once a third of the board is grey, every colour match gives half the mana.
 export const CHOKE = Math.ceil((SIZE * SIZE) / 3);
@@ -138,6 +138,7 @@ Object.assign(FOES, {
     ] },
 });
 FOES.andanna.move = FOES.andanna.moves[0];
+// Dreid's portrait is the golden-robed mage of the novel, Eric's pick (25 Dec).
 // Chapter 9, the Wither front [Novel, Bible: Dreid and Vile; the plan: Dreid's cloak turns Blades, Tide cracks
 // Vile's hydrium]. Vile is driven off, not killed (Eric, 25 Dec). How they fight is the plan's draft.
 Object.assign(FOES, {

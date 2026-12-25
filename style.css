@@ -668,3 +668,40 @@ body:not(.land) #heroes:has(.gcard) .hcard .name { font-size: 12.5px; letter-spa
 /* Chapter 9: Dreid's cloak and Vile's hydrium, on the foe's card. */
 .fcard[data-shield]:not([data-shield=""])::after { content: attr(data-shield); position: absolute; left: 50%; bottom: -13px; transform: translateX(-50%); white-space: nowrap; font-size: 10.5px; line-height: 1; padding: 2px 7px; border-radius: 8px; background: #2a1b12; border: 1px solid #c9a24a; color: #ffe08a; z-index: 4; pointer-events: none; }
 .fcard.veiled .ring { box-shadow: 0 0 0 2px #ffd76a, 0 0 14px 5px rgba(255, 210, 110, 0.55); }
+/* Replay: the bounty board (the plan's draft). */
+.bounties { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.bounty { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; border: 1.5px solid #8a6a3a; background: rgba(30, 18, 10, 0.55); color: inherit; font: inherit; text-align: left; }
+.bounty:active { transform: scale(0.98); }
+.bounty .bpics { display: flex; flex: none; } .bounty .bpics img { width: 40px; height: 40px; border-radius: 50%; border: 2px solid #c9a24a; margin-left: -10px; background: #2a1b12; } .bounty .bpics img:first-child { margin-left: 0; }
+.bounty .btext { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.bounty .btext b { font-family: Fell, serif; color: var(--gold); font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bounty .btext span { display: flex; align-items: center; gap: 4px; font-size: 13px; color: var(--muted); } .bounty .btext span img { width: 16px; height: 16px; }
+
+/* ---------- readability review, 25 Dec (Eric: phone and computer, upright and sideways) ---------- */
+/* Six heroes in the camp's line fit any width: the portraits share the row instead of pushing it wider. */
+.pickers { width: 100%; min-width: 0; }
+.pickers .hpick { flex: 1 1 0; min-width: 0; }
+.pickers .hpick img { width: min(52px, 100%); height: auto; aspect-ratio: 1; }
+.pickers .hpick span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dlg, .dlg .tabbody, .dlg .sheetgrid { min-width: 0; max-width: 100%; }
+.dlg .tabs { max-width: 100%; } .dlg .tabs .tab { min-width: 0; }
+/* Nothing a player needs to read is smaller than 11 px: Life on the cards, the marks on the map, "rests". */
+.fcard .life .lifenum, .hcard .life .lifenum { font-size: 11.5px; line-height: 14px; }
+.fcard .life, .hcard .life { height: 14px; border-radius: 7px; }
+.intent .mi { width: 18px; height: 18px; font-size: 11px; }
+.node .kind { font-size: 11px; }
+.node span { font-size: 11.5px; }
+.hchip i, .hpick .pos, .hpick .rest, .lineup i { font-size: 11px; }
+@media (min-width: 1000px) and (min-height: 700px) {
+  /* A computer or a tablet sideways: a little larger all round, since there is room. */
+  .dlg p { font-size: 16px; } .dlg p.note { font-size: 14px; }
+  .fcard .life .lifenum, .hcard .life .lifenum { font-size: 13px; line-height: 16px; } .fcard .life, .hcard .life { height: 16px; }
+  .intent { font-size: 13px; }
+  .node span { font-size: 13px; } .node .kind { font-size: 12px; }
+}
+.sheethead .inline span { font-size: 11.5px; }
+/* Names under the camp's portraits wrap rather than cut: "The Fox" stays "The Fox". */
+.pickers .hpick span { white-space: normal; text-overflow: clip; overflow: visible; line-height: 1.1; font-size: 11px; text-align: center; overflow-wrap: normal; word-break: keep-all; }
+/* A computer's screen: dialogs read at a comfortable size instead of a phone's. */
+@media (min-width: 1200px) and (min-height: 800px) { .dlg:not(.title) { zoom: 1.25; } }
+@media (min-width: 1600px) and (min-height: 1000px) { .dlg:not(.title) { zoom: 1.45; } .dlg.title { zoom: 1.2; } }

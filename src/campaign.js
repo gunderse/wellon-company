@@ -1,7 +1,8 @@
 // The campaign: chapters of battles on a map, the camp between them, and each hero's gear.
 // Pure rules and data, so tests and bots can use them without a screen. Every name, beat and number
 // here is a draft for Eric, except what the plan tags as canon.
-import { HEROES, MEMORY_MAX, SONG_MEMORY } from './battle.js';
+import { HEROES, FOES, MEMORY_MAX, SONG_MEMORY } from './battle.js';
+import { rng } from './board.js';
 
 // ---------- gear ----------
 // Three slots per hero: a weapon Erwin forges at the camp, a charm found on the road, and a keepsake
@@ -318,7 +319,7 @@ export const CHAPTERS = [
     ],
   },
   {
-    id: 'c9', name: 'The Wither front', map: 'art/map-c2.webp', camp: [22, 49], tint: 'ash',
+    id: 'c9', name: 'The Wither front', map: 'art/map-c9.webp', camp: [23, 51],
     intro: [
       'Good evening. Past the Narrows, the land stops being land. This is the Wither front: grey ground as far as the eye goes, and somewhere in the middle of it, Dreid.',
       'Everything the company has fought, the Augers, the taken, the golems, Andanna, all of it came out of this grey. Tonight they walk into it.',
@@ -330,20 +331,20 @@ export const CHAPTERS = [
       'That is the tale of the Company of the Oak, as far as it goes. Vile is out there still, and so is Dreid. But the fire is warm, and the Oak stands. Goodnight.',
     ],
     battles: [
-      { id: 'c9b1', name: 'The grey line', type: 'siege', foes: ['hound', 'skirmisher', 'seer'], at: [18, 82], iron: 10, hp: 1.2, startWither: 14, grow: 5,
+      { id: 'c9b1', name: 'The grey line', type: 'siege', foes: ['hound', 'skirmisher', 'seer'], at: [30, 77], iron: 10, hp: 1.2, startWither: 14, grow: 5,
         intro: 'The edge of the Wither front. The board starts grey and grows greyer.',
         after: 'Behind the line the grey was quieter, and worse for it. Nothing moved out there but the company.' },
-      { id: 'c9b2', name: 'The taken column', foes: ['ironclad', 'farmhand', 'ironclad'], at: [40, 70], iron: 10, hp: 1.1,
+      { id: 'c9b2', name: 'The taken column', foes: ['ironclad', 'farmhand', 'ironclad'], at: [46, 64], iron: 10, hp: 1.1,
         intro: 'A column of the taken, marching toward the Narrows. With Simonus standing, every one of them beaten is freed.',
         after: 'They had been marching for days and did not know where to. Simonus told them: home.' },
-      { id: 'c9b3', name: 'The seers\u2019 ring', type: 'siege', foes: ['seer', 'skirmisher', 'mender'], at: [60, 82], iron: 10, hp: 0.75, startWither: 16, grow: 5,
+      { id: 'c9b3', name: 'The seers\u2019 ring', type: 'siege', foes: ['seer', 'skirmisher', 'mender'], at: [64, 76], iron: 10, hp: 0.75, startWither: 16, grow: 5,
         intro: 'Seers keeping the grey thick around Dreid\u2019s camp, with a mender behind them.',
         after: 'Through the thinning grey the company could see a light ahead: gold, and cold.' },
-      { id: 'c9b4', name: 'Dreid', foes: ['dreid'], at: [82, 47], iron: 12, boss: true, hp: 1.0, guest: 'ouldeon',
+      { id: 'c9b4', name: 'Dreid', foes: ['dreid'], at: [79, 46], iron: 12, boss: true, hp: 1.0, guest: 'ouldeon',
         won: 'Dreid\u2019s cloak hangs in rags, and Dreid falls back into the grey toward something very large.',
         intro: 'Dreid, in a cloak of gold that turns every Blade. Match five Lantern gems to tear it for three foe turns. Abilities strike through it, and Blades bite deeper while it hangs torn. Ouldeon has left his chair for this one.',
         after: 'The ground began to shake, slowly, the way it does when something is walking that should not be able to.' },
-      { id: 'c9b5', name: 'Vile', foes: ['vile'], at: [50, 22], iron: 15, boss: true, hp: 1.0, guest: 'alance',
+      { id: 'c9b5', name: 'Vile', foes: ['vile'], at: [50, 26], iron: 15, boss: true, hp: 1.0, guest: 'alance',
         won: 'Vile is driven off, back into the grey, and Dreid with it. The Wither front breaks.',
         intro: 'Vile, in hydrium armor eight points thick. Every three Tide gems matched crack a point of it. Alance has come to help. Vile cannot be killed tonight, only driven off. The light shines upon us today.',
         after: '' },
@@ -370,32 +371,42 @@ export function blankCamp() {
     charms: [], // charms found, worn or not
     keepsakes: [],
     seen: [], // story pages already read: 'c1:intro', 'c1b2:after', ...
+    bounties: {}, // chapter id -> bounties won there
+    road: { at: 1, best: 0 }, // the Long Road: the mile the company is on, and the farthest it has come
   };
 }
 
 const ids = new Set(Object.keys(HEROES));
 // Checks a saved camp and fills gaps. Never throws; anything strange falls back to the blank value.
+// Saves have to survive updates both ways (Eric, 25 Dec: a returning player lost map progress). So a
+// battle, charm or keepsake this version doesn't know, written by a newer one, is kept as it is, and
+// so is any part of the camp this version has no use for: a newer version reading it back finds it intact.
+const BATTLE_ID = /^c\d{1,2}b\d{1,2}$/;
+const ITEM_ID = /^[a-z][a-z0-9]{2,23}$/;
 export function checkCamp(c) {
   const out = blankCamp();
   if (!c || typeof c !== 'object') return out;
   const n = (x, hi) => (typeof x === 'number' && Number.isFinite(x) && x >= 0 && x <= hi ? Math.floor(x) : null);
-  if (c.won && typeof c.won === 'object') for (const [k, v] of Object.entries(c.won)) if (battleById(k) && n(v, 1e6) !== null) out.won[k] = n(v, 1e6);
+  for (const [k, v] of Object.entries(c)) if (!(k in out) && /^[a-z][a-zA-Z0-9]{0,23}$/.test(k)) { try { out[k] = JSON.parse(JSON.stringify(v)); } catch { /* not plain data: drop it */ } }
+  if (c.won && typeof c.won === 'object') for (const [k, v] of Object.entries(c.won)) if ((battleById(k) || BATTLE_ID.test(k)) && n(v, 1e6) !== null) out.won[k] = n(v, 1e6);
   if (n(c.iron, 1e6) !== null) out.iron = n(c.iron, 1e6);
-  if (c.grit && typeof c.grit === 'object') for (const [k, v] of Object.entries(c.grit)) if (battleById(k) && n(v, 3) !== null && n(v, 3) > 0) out.grit[k] = n(v, 3);
+  if (c.grit && typeof c.grit === 'object') for (const [k, v] of Object.entries(c.grit)) if ((battleById(k) || BATTLE_ID.test(k)) && n(v, 3) !== null && n(v, 3) > 0) out.grit[k] = n(v, 3);
   if (n(c.memory, MEMORY_MAX) !== null) out.memory = n(c.memory, MEMORY_MAX);
   if (n(c.militia, MILITIA_MAX) !== null) out.militia = n(c.militia, MILITIA_MAX);
   if (n(c.freed, 1e6) !== null) out.freed = n(c.freed, 1e6);
   if (Array.isArray(c.joined)) { const j = c.joined.filter((x) => ids.has(x)); if (j.includes('erwin')) out.joined = [...new Set(j)]; }
   if (Array.isArray(c.order)) { const o = [...new Set(c.order.filter((x) => ids.has(x)))]; for (const x of out.order) if (!o.includes(x)) o.push(x); out.order = o; }
-  if (Array.isArray(c.charms)) out.charms = [...new Set(c.charms.filter((x) => CHARMS[x]))];
-  if (Array.isArray(c.keepsakes)) out.keepsakes = [...new Set(c.keepsakes.filter((x) => KEEPSAKES[x]))];
-  if (Array.isArray(c.seen)) out.seen = [...new Set(c.seen.filter((x) => typeof x === 'string' && x.length < 40))].slice(0, 200);
+  if (Array.isArray(c.charms)) out.charms = [...new Set(c.charms.filter((x) => typeof x === 'string' && (CHARMS[x] || ITEM_ID.test(x))))];
+  if (Array.isArray(c.keepsakes)) out.keepsakes = [...new Set(c.keepsakes.filter((x) => typeof x === 'string' && (KEEPSAKES[x] || ITEM_ID.test(x))))];
+  if (c.bounties && typeof c.bounties === 'object') for (const [k, v] of Object.entries(c.bounties)) if (/^c\d{1,2}$/.test(k) && n(v, 1e6) !== null) out.bounties[k] = n(v, 1e6);
+  if (c.road && typeof c.road === 'object') { if (n(c.road.at, 1e4) >= 1) out.road.at = n(c.road.at, 1e4); if (n(c.road.best, 1e4) !== null) out.road.best = n(c.road.best, 1e4); }
+  if (Array.isArray(c.seen)) out.seen = [...new Set(c.seen.filter((x) => typeof x === 'string' && x.length < 40))].slice(-600);
   if (c.gear && typeof c.gear === 'object') for (const id of Object.keys(out.gear)) {
     const g = c.gear[id]; if (!g || typeof g !== 'object') continue;
     if (n(g.weapon, MAX_TIER) !== null) out.gear[id].weapon = n(g.weapon, MAX_TIER);
     if (n(g.armor, MAX_TIER) !== null) out.gear[id].armor = n(g.armor, MAX_TIER);
-    if (out.charms.includes(g.charm)) out.gear[id].charm = g.charm;
-    if (out.keepsakes.includes(g.keepsake)) out.gear[id].keepsake = g.keepsake;
+    if (out.charms.includes(g.charm) && CHARMS[g.charm]) out.gear[id].charm = g.charm;
+    if (out.keepsakes.includes(g.keepsake) && KEEPSAKES[g.keepsake]) out.gear[id].keepsake = g.keepsake;
   }
   // A charm or keepsake is worn by one hero at most.
   const worn = new Set();
@@ -447,6 +458,13 @@ export const partyFor = (camp, b) => lineFor(camp, b).slice(0, 4);
 
 // What a won battle gives. Returns the list of rewards, for the screen; changes `camp`.
 export function award(camp, b) {
+  // A bounty or a mile of the Long Road pays Iron and Crowns, and moves its own count on.
+  if (b.bounty || b.road) {
+    if (b.bounty) camp.bounties[b.bounty] = (camp.bounties[b.bounty] || 0) + 1;
+    if (b.road) { camp.road.best = Math.max(camp.road.best, b.road); camp.road.at = b.road + 1; }
+    camp.iron += b.iron;
+    return [{ kind: 'iron', n: b.iron }, { kind: 'crowns', n: b.purse }];
+  }
   const first = !camp.won[b.id];
   delete camp.grit[b.id];
   camp.won[b.id] = (camp.won[b.id] || 0) + 1;
@@ -476,6 +494,9 @@ export function afterBattle(camp, { sung = 0, freed = 0 } = {}) {
 // half the Crowns it picked up. Returns what was kept, for the screen.
 export const GRIT_MAX = 3;
 export function lose(camp, b, crowns = 0) {
+  // The Long Road ends where the company falls; the next walk starts again at the first mile.
+  if (b.road) { camp.road.at = 1; return { crowns: Math.floor(crowns / 2), grit: 0, learned: false, roadEnd: b.road }; }
+  if (b.bounty) return { crowns: Math.floor(crowns / 2), grit: 0, learned: false };
   const was = camp.grit[b.id] || 0;
   if (!camp.won[b.id] && was < GRIT_MAX) camp.grit[b.id] = was + 1;
   return { crowns: Math.floor(crowns / 2), grit: camp.grit[b.id] || 0, learned: (camp.grit[b.id] || 0) > was };
@@ -521,4 +542,49 @@ export function move(camp, id, d) {
   if (i < 0 || j < 0 || j >= o.length) return false;
   [o[i], o[j]] = [o[j], o[i]];
   return true;
+}
+
+// ---------- replay (the plan's "bounty boards" and "Long Road"; every name and number is a draft) ----------
+// Foes a bounty or the road can bring: anyone who fights in the open, not a boss, an alarm or a runaway.
+const fieldFoe = (id) => FOES[id] && !FOES[id].boss && !(FOES[id].move && (FOES[id].move.alarm || FOES[id].move.escape));
+const hashId = (s) => [...s].reduce((h, ch) => (Math.imul(h, 31) + ch.charCodeAt(0)) >>> 0, 7);
+const pick = (list, r) => list[Math.floor(r() * list.length)];
+const BOUNTY_WHO = ['Keeper Gerren', 'a farmer at the camp', 'the freed', 'a carter on the road', 'Ouldeon'];
+const BOUNTY_WHAT = ['a nest of them by the road', 'stragglers left behind', 'a party that turned back for the camp', 'the ones still on the hill', 'a band seen at dusk'];
+// Every place keeps a bounty board once its chapter is done: two optional fights with this chapter's foes,
+// a little harder each time one is won. They pay Iron and Crowns and change nothing in the tale.
+export const BOUNTY_IRON = 2;
+export function bountiesFor(camp, ch) {
+  if (!chapterDone(camp, ch)) return [];
+  const fights = ch.battles.filter((b) => !b.boss && (b.foes || []).length && !b.type);
+  const pool = [...new Set(ch.battles.flatMap((b) => b.foes || []))].filter(fieldFoe);
+  if (!pool.length) return [];
+  const hp = fights.length ? fights.reduce((a, b) => a + (b.hp || 1), 0) / fights.length : 1;
+  const won = camp.bounties[ch.id] || 0, i = CHAPTERS.indexOf(ch);
+  return [0, 1].map((j) => {
+    const n = won + j, r = rng(hashId(ch.id) + n * 7919);
+    const foes = Array.from({ length: 2 + (r() < 0.5 ? 1 : 0) }, () => pick(pool, r));
+    return {
+      id: `${ch.id}x${j}`, bounty: ch.id, n, name: `Bounty: ${[...new Set(foes.map((id) => FOES[id].short))].join(', ')}`, foes,
+      hp: +(hp * (1 + 0.08 * Math.min(n, 6))).toFixed(2), iron: BOUNTY_IRON + Math.floor(i / 3), purse: 20 + 6 * i + 4 * Math.min(n, 6),
+      intro: `Posted by ${pick(BOUNTY_WHO, r)}: ${pick(BOUNTY_WHAT, r)}. Win it for Iron and Crowns; the tale waits for no one here.`,
+    };
+  });
+}
+// The Long Road opens once Vile is driven off: one battle after another, the Wither heavier at every mile,
+// with a boss every fifth mile. A fall ends the walk; the farthest mile is kept.
+export const roadOpen = (camp) => !!camp.won.c9b5;
+const ROAD_BOSSES = ['greatauger', 'warcaller', 'captain', 'oldstone', 'siegeseer', 'andanna'];
+export function roadBattle(camp) {
+  const k = camp.road.at || 1, r = rng(0x5eed + k * 104729);
+  const pool = [...new Set(CHAPTERS.flatMap((ch) => ch.battles.flatMap((b) => b.foes || [])))].filter(fieldFoe);
+  const boss = k % 5 === 0;
+  const foes = boss ? [ROAD_BOSSES[(k / 5 - 1) % ROAD_BOSSES.length], pick(pool, r)] : Array.from({ length: 2 + (r() < 0.6 ? 1 : 0) }, () => pick(pool, r));
+  return {
+    id: `road${k}`, road: k, name: `Long Road, mile ${k}`, type: 'siege', foes, boss,
+    startWither: Math.min(22, 4 + Math.round(1.5 * k)), grow: Math.max(3, 8 - Math.floor(k / 3)), hp: +((0.6 + 0.05 * k) * (boss ? 0.8 : 1)).toFixed(2),
+    iron: 1 + Math.floor(k / 3), purse: 10 + 5 * k,
+    intro: k === 1 ? 'The Long Road: one battle after another, the Wither heavier at every mile, a boss every fifth. A fall ends the walk, and the farthest mile is kept.'
+      : boss ? `Mile ${k}. Something big is waiting on the road.` : `Mile ${k}. The grey is thicker here.`,
+  };
 }
