@@ -198,10 +198,15 @@ export function step(b, at = null, refill = null) {
       made.push({ r: spot[0], c: spot[1], t: g.t });
     }
   }
-  // Wither beside any matched gem crumbles with it.
+  // Wither beside any matched gem crumbles with it. Stone (a golem's rockfall) takes two: the first match
+  // beside it cracks it, the second breaks it. A Spark's burst breaks it at once.
+  const cracked = [], hit = new Set();
   for (const g of groups) for (const [r, c] of g.cells) for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-    const rr = r + dr, cc = c + dc;
-    if (inside(rr, cc) && grid[rr][cc] && grid[rr][cc].t === WITHER) clear.set(rr * SIZE + cc, grid[rr][cc]);
+    const rr = r + dr, cc = c + dc, k = rr * SIZE + cc;
+    if (!inside(rr, cc) || !grid[rr][cc] || grid[rr][cc].t !== WITHER || hit.has(k)) continue;
+    hit.add(k);
+    const t = grid[rr][cc];
+    if (t.stone > 1) { t.stone--; cracked.push({ r: rr, c: cc, id: t.id }); } else clear.set(k, t);
   }
   // A Spark that is cleared bursts its whole row and column; a burst can set off other Sparks.
   const blasts = [];
@@ -246,7 +251,7 @@ export function step(b, at = null, refill = null) {
   const grazes = cleared.filter((x) => x.t === BLADE && !x.keep && !inLines.has(x.r * SIZE + x.c)).length;
   const { falls, spawns } = gravity(b, refill);
   const locks = cleared.filter((x) => x.lock).length;
-  return { groups, cleared, sparks, blasts, counts, strikes, grazes, extra, falls, spawns, locks };
+  return { groups, cleared, sparks, blasts, counts, strikes, grazes, extra, falls, spawns, locks, cracked };
 }
 
 function gravity(b, refill) {
@@ -320,11 +325,12 @@ export function removeCells(b, cells) {
   for (const [r, c] of cells) { const g = b.grid[r][c]; if (g) { removed.push({ r, c, t: g.t, id: g.id }); b.grid[r][c] = null; } }
   return { removed, ...gravity(b, null) };
 }
-export const witherCount = (grid) => grid.flat().filter((g) => g && g.t === WITHER).length;
+// Stone isn't Wither: it doesn't spread or choke the mana.
+export const witherCount = (grid) => grid.flat().filter((g) => g && g.t === WITHER && !g.stone).length;
 // The Wither creeps: each grey tile turns one touching gem grey. Returns the cells that changed.
 export function spreadWither(b, rand = b.rand, limit = 99) {
   const grid = b.grid, from = [];
-  for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) if (grid[r][c].t === WITHER) from.push([r, c]);
+  for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) if (grid[r][c].t === WITHER && !grid[r][c].stone) from.push([r, c]);
   const changed = [];
   for (const [r, c] of from) {
     if (changed.length >= limit) break;
@@ -335,6 +341,21 @@ export function spreadWither(b, rand = b.rand, limit = 99) {
     changed.push({ r: rr, c: cc, id: grid[rr][cc].id });
   }
   return changed;
+}
+// A golem's rockfall: n Stone tiles down one column, chosen at random among the columns with room.
+export function layStone(b, n, rand = Math.random) {
+  const free = (r, c) => { const g = b.grid[r][c]; return g.t !== WITHER && !g.spark && !g.lock; };
+  const cols = [];
+  for (let c = 0; c < SIZE; c++) { const rows = []; for (let r = 0; r < SIZE; r++) if (free(r, c)) rows.push(r); if (rows.length >= n) cols.push({ c, rows }); }
+  if (!cols.length) return [];
+  const { c, rows } = cols[Math.floor(rand() * cols.length)];
+  const out = [];
+  for (let i = 0; i < n && rows.length; i++) {
+    const r = rows.splice(Math.floor(rand() * rows.length), 1)[0];
+    const g = b.grid[r][c]; g.t = WITHER; g.stone = 2;
+    out.push({ r, c, id: g.id, stone: true });
+  }
+  return out;
 }
 // Put a lock on n ordinary gems, chosen at random (a heist's strongbox locks).
 export function layLocks(b, n, rand = b.rand) {

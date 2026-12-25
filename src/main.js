@@ -11,7 +11,7 @@ const CALM = 'music/hearth.mp3', BATTLE = 'music/survival.mp3';
 // Eric's own score. Ouldeon's theme under his tale, a hero's theme in that hero's own scenes and when
 // picked at the camp (never over battle music), the horns for a chapter won. Boss and horns are drafts.
 const OULDEON = 'music/ouldeon.mp3', BOSS = 'music/boss.mp3', HORNS = 'music/horns.mp3';
-const THEME = { erwin: 'music/erwin.mp3', gideon: 'music/gideon.mp3', pike: 'music/pike.mp3', fox: 'music/fox.mp3', simonus: 'music/simonus.mp3' };
+const THEME = { erwin: 'music/erwin.mp3', gideon: 'music/gideon.mp3', pike: 'music/pike.mp3', fox: 'music/fox.mp3', simonus: 'music/simonus.mp3', alance: 'music/alance.mp3' };
 const $ = (id) => document.getElementById(id);
 const cap = (t) => t[0].toUpperCase() + t.slice(1);
 const params = new URLSearchParams(location.search);
@@ -214,6 +214,24 @@ function frame(t) {
   draw();
   requestAnimationFrame(frame);
 }
+// A golem's stone: a dark boulder, cracked once it has been hit.
+const stoneCache = {};
+function stoneSprite(px, cracked) {
+  const key = px + (cracked ? 'c' : '');
+  if (stoneCache[key]) return stoneCache[key];
+  const cv = document.createElement('canvas'); cv.width = cv.height = px;
+  const g = cv.getContext('2d'); g.scale(px / 100, px / 100); g.translate(50, 50);
+  const pts = [[-40, 8], [-34, -22], [-12, -40], [16, -38], [38, -18], [42, 10], [28, 36], [0, 42], [-26, 36]];
+  const shape = () => { g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); };
+  g.save(); g.translate(2, 5); shape(); g.fillStyle = 'rgba(0,0,0,0.45)'; g.fill(); g.restore();
+  shape();
+  const gr = g.createRadialGradient(-14, -18, 4, 0, 0, 56); gr.addColorStop(0, '#8b8378'); gr.addColorStop(0.55, '#57504a'); gr.addColorStop(1, '#2b2622');
+  g.fillStyle = gr; g.fill(); g.lineWidth = 3; g.strokeStyle = '#1b1714'; g.stroke();
+  g.fillStyle = 'rgba(255,255,255,0.14)'; g.beginPath(); g.ellipse(-12, -20, 14, 7, -0.5, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = 'rgba(0,0,0,0.35)'; g.lineWidth = 2; g.beginPath(); g.moveTo(-26, 14); g.lineTo(-6, 20); g.moveTo(10, 26); g.lineTo(26, 18); g.stroke();
+  if (cracked) { g.strokeStyle = '#ffcf8a'; g.lineWidth = 3; g.beginPath(); g.moveTo(-4, -38); g.lineTo(2, -16); g.lineTo(-8, -2); g.lineTo(6, 14); g.lineTo(0, 40); g.stroke(); g.strokeStyle = '#1b1714'; g.lineWidth = 1.5; g.stroke(); }
+  return (stoneCache[key] = cv);
+}
 const LOCK_ART = new Image(); LOCK_ART.src = 'art/ic-lock.webp';
 // A small brass padlock on a heist's lock gems (drawn until Eric's painted padlock has loaded).
 function drawLock(x, y, r) {
@@ -281,7 +299,7 @@ function draw() {
     if (gm.spark) drawSparkGlow(x, y, s);
     ctx.globalAlpha = v.a * (picking && (gm.t === WITHER || gm.t === BLADE) ? 0.35 : 1);
     const sz = cell * 0.92 * s;
-    ctx.drawImage(gemSprite(gm.t, px), x - sz / 2, y - sz / 2, sz, sz);
+    ctx.drawImage(gm.stone ? stoneSprite(px, gm.stone < 2) : gemSprite(gm.t, px), x - sz / 2, y - sz / 2, sz, sz);
     ctx.globalAlpha = 1;
     if (gm.spark) drawSparkRays(x, y, s);
     if (gm.lock) { if (LOCK_ART.complete && LOCK_ART.naturalWidth) { const lw = cell * 0.36, lh = lw * LOCK_ART.naturalHeight / LOCK_ART.naturalWidth; ctx.drawImage(LOCK_ART, x + cell * 0.38 * s - lw, y + cell * 0.42 * s - lh, lw, lh); } else drawLock(x + cell * 0.24 * s, y + cell * 0.24 * s, cell * 0.2); }
@@ -353,7 +371,7 @@ function burst(r, c, t, n = 9) {
 }
 
 // ---------- the cards ----------
-const MOVE_ICON = { grasp: '\u270b', dive: '\u2193', ash: '\u2601', fist: '\u270a', talon: '\u2694', ashstorm: '\u2601', muster: '\u2691', cleave: '\u2694' };
+const MOVE_ICON = { grasp: '\u270b', dive: '\u2193', ash: '\u2601', fist: '\u270a', talon: '\u2694', ashstorm: '\u2601', muster: '\u2691', cleave: '\u2694', rockfall: '\u25bc', quake: '\u2248' };
 const heroEl = (id) => document.querySelector(`.hcard[data-id="${id}"]`);
 const foeEl = (key) => document.querySelector(`.fcard[data-key="${key}"]`);
 
@@ -383,7 +401,7 @@ function buildCards() {
       <span class="name">${h.short}</span>${h.id === 'simonus' ? '<span class="memo" title="Memory"><i></i></span>' : ''}
       <span class="life"><span class="trail"></span><span class="fill"></span><span class="lifenum"></span></span>
       <span class="foot"><span class="cols">${h.colours.map((k) => `<img src="${gemIcon(k)}" alt="">`).join('')}</span><span class="atk" title="Attack"><img src="${gemIcon(BLADE)}" alt="Attack"><b></b></span></span>
-    </button>`).join('');
+    </button>`).join('') + (B.guest ? `<div class="gcard" id="guest" title="${B.guest.name} ${B.guest.text}"><span class="ring"><img class="pic" src="${B.guest.pic}" alt=""></span><b>${B.guest.name}</b><span class="gleft"></span></div>` : '');
   document.querySelectorAll('.fcard').forEach((el) => el.addEventListener('click', () => {
     unlock(); if (!B || B.over) return;
     const i = +el.dataset.i;
@@ -435,6 +453,7 @@ function refresh() {
     if (h.id === 'simonus') el.querySelector('.memo i').style.width = `${(100 * B.memory) / Bt.MEMORY_MAX}%`;
     el.querySelector('.badges').innerHTML = (h.guard > 0 ? `<i class="bd guard" title="Holding the line">\u26e8${h.guard}</i>` : '') + (h.cover > 0 ? `<i class="bd cover" title="In cover">\u2618${h.cover}</i>` : '') + (h.id === 'simonus' && B.tune > 0 ? `<i class="bd tune" title="Campfire Tune">\u266b${B.tune}</i>` : '');
   });
+  if (B.guest && $('guest')) { $('guest').querySelector('.gleft').textContent = `${B.guest.move} in ${B.guest.left}`; $('guest').classList.toggle('soon', B.guest.left <= 1); }
   const lead = Bt.front(B.heroes), foe = Bt.front(B.foes);
   const blades = B.goal ? ` \u00b7 ${B.goal.left} moves left` : B.heist ? ` \u00b7 Locks ${B.heist.got} of ${B.heist.locks}` : lead && foe ? ` \u00b7 Blades: ${lead.short} strikes for ${bladeHarm(lead, foe, 3)}` : '';
   $('turnlbl').textContent = B.over ? '' : picking ? (picking.foe ? 'Tap a foe' : 'Tap a gem') : B.turn === 'hero' ? 'Your move' + blades : 'The foes move' + (B.heist ? blades : '');
@@ -720,7 +739,7 @@ function nudge(a, b2) {
     tween(v, { x: c + 0.08 }, 50).then(() => tween(v, { x: c - 0.08 }, 80)).then(() => tween(v, { x: c }, 50)).then(() => { if (B && B.board.grid[r][c] === g) { v.x = c; v.y = r; } });
     flashes.push({ r, c, col: '#b9b4aa', t0: now });
   }
-  banner('Wither can\u2019t be moved', 'small');
+  banner([a, b2].some(([r, c]) => B.board.grid[r][c].stone) ? 'Stone can\u2019t be moved: match beside it to crack it' : 'Wither can\u2019t be moved', 'small');
   sfx.nope();
 }
 
@@ -779,6 +798,7 @@ async function animStep(st, res, chain) {
     const v = visOf(s.id, s.r, s.c); v.s = 0.3; tween(v, { s: 1 }, 280, ease.back);
   }
   for (const b of st.blasts) beams.push({ r: b.r, c: b.c, t0: now });
+  for (const k of st.cracked || []) { flashes.push({ r: k.r, c: k.c, col: '#ffcf8a', t0: now }); burst(k.r, k.c, WITHER, 5); }
   sfx.match(chain, [...kinds].find((k) => k >= 0 && k < 7) ?? 0);
   if (st.blasts.length) sfx.blast(); else if (st.sparks.length) sfx.spark();
   if (chain >= 2) chainText = { text: `Chain \u00d7${chain}`, t0: now };
@@ -859,7 +879,7 @@ async function afterMove(extra) {
   busy = false; refresh(); idle();
 }
 
-async function showFoeActs({ acts, spread, shuffled, healed = [] }) {
+async function showFoeActs({ acts, spread, shuffled, healed = [], guestAct = null }) {
   for (const act of acts) {
     const f = B.foes.find((x) => x.key === act.foe), el = foeEl(act.foe);
     el && el.classList.add('acting');
@@ -883,6 +903,14 @@ async function showFoeActs({ acts, spread, shuffled, healed = [] }) {
     await wait(320);
   }
   // The board was already shaken up by the rules: move each gem's picture to where it went.
+  if (guestAct) {
+    const to = foeEl(guestAct.foe), from = $('guest');
+    banner(`${B.guest.name}: ${B.guest.move}`, 'small');
+    await fly('fx-alance', from, to, { size: 90, ms: 420, arc: 50 });
+    bloom('fx-burst', to, { size: 1.8, ms: 650 }); sfx.hit(true); shake(to);
+    popText(to, 'Heavy blow! \u2212' + guestAct.harm, 'heavy');
+    refresh(); await wait(450);
+  }
   if (healed.length) { for (const x of healed) { popText(heroEl(x.hero), '+' + x.heal, 'heal'); bloom('fx-heal', heroEl(x.hero), { size: 1.1, ms: 700, rise: 14 }); } refresh(); await wait(300); }
   if (shuffled && !B.over) await shuffleBoard(true);
   if (!B.over && !Bd.hasMove(B.board.grid)) await shuffleBoard();
@@ -1208,7 +1236,7 @@ function finish() {
     if (item) return showFind(item, after);
     // Ouldeon's word about Simonus's Memory comes first, once for each mark it passes.
     if (asides.length) { const a = asides[asides.length - 1]; asides.slice(0, -1).forEach((x) => markSeen('mem:' + x.at)); asides.length = 0; return tale([a.text], 'mem:' + a.at, after, 'Ouldeon', OULDEON, ['mem-' + a.at]); }
-    if (first && b.after) return tale([b.after], b.id + ':after', () => map(), 'Ouldeon', b.joins ? THEME[b.joins] : OULDEON, [b.id + '-after']);
+    if (first && b.after) return tale([b.after], b.id + ':after', () => map(), 'Ouldeon', b.joins ? THEME[b.joins] : b.theme ? THEME[b.theme] : OULDEON, [b.id + '-after']);
     if (first && b.boss) return chapterOutro(ch, () => map());
     map();
   };
@@ -1260,7 +1288,7 @@ function statDiff(a, b) {
 // Eric's painted gear (art kit sheets coo-02 and coo-06).
 // Simonus has no painted gear yet (art prompt 11): his figure stands in.
 const WEAPON_ICON = { erwin: 'art/wp-erwin.webp', gideon: 'art/wp-gideon.webp', pike: 'art/wp-pike.webp', fox: 'art/wp-fox.webp', simonus: 'art/fg-simonus.webp' };
-const armorIcon = (id, t) => (id === 'simonus' ? 'art/fg-simonus.webp' : `art/ar-${id}-${t}.webp`);
+const armorIcon = (id, t) => (id === 'simonus' ? 'art/fg-simonus.webp' : `art/ar-${id}-${Math.min(2, t)}.webp`);
 const ARMOR_ICON = new Proxy({}, { get: (_, id) => armorIcon(id, camp().gear[id] ? camp().gear[id].armor : 0) });
 function charmIcon(id) { return `art/ch-${id}.webp`; }
 function keepsakeIcon(id) { return `art/ks-${id}.webp`; }

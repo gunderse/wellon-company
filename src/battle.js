@@ -1,8 +1,8 @@
 // The Company of the Oak: a battle's rules, apart from drawing. Milestone 2: a party of four heroes
 // against up to three foes. Every name, number and line here is Claude's draft for Eric to change.
-import { SIZE, EMBER, OAK, TIDE, LANTERN, SHADE, BLADE, CROWN, WITHER, COLOURS, newBoard, step, allMoves, swapCells, swapMatches, reshuffle, hasMove, lookahead, rng, removeCells, spreadWither, layWither, layLocks, witherCount } from './board.js';
+import { SIZE, EMBER, OAK, TIDE, LANTERN, SHADE, BLADE, CROWN, WITHER, COLOURS, newBoard, step, allMoves, swapCells, swapMatches, reshuffle, hasMove, lookahead, rng, removeCells, spreadWither, layWither, layLocks, layStone, witherCount } from './board.js';
 
-export const VERSION = '0.8.0';
+export const VERSION = '0.9.0';
 export const MANA_MAX = 16;
 // Once a third of the board is grey, every colour match gives half the mana.
 export const CHOKE = Math.ceil((SIZE * SIZE) / 3);
@@ -28,7 +28,7 @@ export const HEROES = {
   fox: { id: 'fox', role: 'Nobleman by day, thief by night', name: 'The Fox', short: 'The Fox', pic: 'art/pt-fox.webp', life: 75, attack: 6, armor: 0, colours: [SHADE, LANTERN],
     abilities: [
       { id: 'fingers', name: 'Light Fingers', cost: 8, target: 'foe', icon: 'art/ab-fingers.webp', text: 'Lift a purse: your target\u2019s next move comes a turn later, you take 12 Crowns, and it takes The Fox\u2019s Attack in harm.' },
-      { id: 'lock', name: 'Pick the Lock', cost: 6, quick: true, icon: 'art/ab-lock.webp', text: 'Clears up to six Wither tiles. Your turn goes on.' },
+      { id: 'lock', name: 'Pick the Lock', cost: 6, quick: true, icon: 'art/ab-lock.webp', text: 'Clears up to six Wither tiles, or stone. Your turn goes on.' },
     ] },
 };
 // Chapter 5's bard. The plan's draft: his song gives the taken back their memories and takes his own,
@@ -92,6 +92,28 @@ FOES.captain = { id: 'captain', name: 'The captain of the taken', short: 'Captai
     { id: 'cleave', name: 'Cleave', every: 3, text: 'cuts at the front hero', k: 1.8, heavy: true },
   ] };
 FOES.captain.move = FOES.captain.moves[0];
+// Chapter 6, Ashenmoor: the golems there drop stone down the mine shafts (and the board's columns). Drafts.
+Object.assign(FOES, {
+  rockgolem: { id: 'rockgolem', name: 'Ashenmoor golem', short: 'Golem', pic: 'art/pt-golem.webp', life: 95, attack: 7, armor: 3, colour: TIDE,
+    moves: [
+      { id: 'rockfall', name: 'Rockfall', every: 4, text: 'drops three stones down one column', stone: 3 },
+      { id: 'fist', name: 'Stone Fist', every: 4, text: 'crushes the front hero', k: 2.6, heavy: true },
+    ] },
+  oldstone: { id: 'oldstone', name: 'The Old Stone of the Deep Seam', short: 'Old Stone', pic: 'art/pt-golem.webp', life: 280, attack: 9, armor: 3, colour: TIDE, boss: true,
+    moves: [
+      { id: 'rockfall', name: 'Rockfall', every: 3, text: 'drops four stones down one column', stone: 4 },
+      { id: 'quake', name: 'Quake', every: 3, text: 'shakes the whole company', k: 1.0, all: true },
+      { id: 'fist', name: 'Stone Fist', every: 3, text: 'crushes the front hero', k: 2.4, heavy: true },
+    ] },
+});
+FOES.rockgolem.move = FOES.rockgolem.moves[0];
+FOES.oldstone.move = FOES.oldstone.moves[0];
+
+// Guests fight beside the company for a battle, acting on their own. Alance is a raven who grows to the size
+// of a horse for one crushing blow [Bible]; at full size he cannot speak, so he says nothing here.
+export const GUESTS = {
+  alance: { id: 'alance', name: 'Alance', pic: 'art/pt-alance.webp', every: 5, harm: 24, move: 'Full Size', text: 'grows from raven to horse size and comes down on the front foe, whatever its Armor' },
+};
 export const FIGHTS = [
   { id: 'doves', name: 'The edge of Dove\u2019s Landing', foes: ['farmhand', 'farmhand'], intro: 'Two of the village\u2019s own, taken by the Wither, black-eyed and slow.' },
   { id: 'augers', name: 'Augers on the road', foes: ['skirmisher', 'seer'], intro: 'Bird-headed and quick. The seer\u2019s cry leaves grey ash wherever it lands.' },
@@ -128,7 +150,8 @@ export function newBattle({ seed = 1, fight = 0, party = PARTY, level = 'steady'
   if (goal && goal.need[WITHER] && F.startWither) goal.need[WITHER] = F.startWither;
   const heist = F.heist ? { locks: F.heist.locks, got: 0 } : null;
   return { seed, level, fight, battle: F, type: F.type || 'fight', goal, heist, lostWhy: null, wither, foeTurns: 0, board, heroes, foes, target: 0, turn: 'hero', crowns: 0, over: null, turns: 0, ai: rng(seed ^ 0x9e3779b9), log: { casts: {}, harm: {} },
-    memory, sung: 0, freed: 0, freedKeys: [], militia, tune: 0, called: 0 };
+    memory, sung: 0, freed: 0, freedKeys: [], militia, tune: 0, called: 0,
+    guest: F.guest && GUESTS[F.guest] ? { ...GUESTS[F.guest], left: GUESTS[F.guest].every } : null };
 }
 
 export const alive = (s) => s.life > 0;
@@ -286,6 +309,8 @@ export function forecast(B, f) {
   const then = f.moves ? ` Then: ${f.moves[(f.step + 1) % f.moves.length].name}.` : '';
   if (m.alarm) return { text: 'Sounds the alarm, and the heist is over.', harm: 0 };
   if (m.escape) return { text: `Slips toward the window (${f.slips} of ${m.escape})${f.slips >= m.escape - 1 ? ', and this time he gets away' : ''}.${then}`, harm: 0 };
+  if (m.stone) return { text: `Drops ${['', 'one', 'two', 'three', 'four', 'five'][m.stone] || m.stone} stones down one column. Stone can\u2019t move: a match beside it cracks it, a second breaks it.${then}`, harm: 0 };
+  if (m.all) { const hs = B.heroes.filter(alive); const each = hs.map((h) => `${h.short} ${Math.max(1, Math.round(f.attack * m.k) - armorOf(h))}`); return { text: `Strikes every hero: ${each.join(', ')}.${then}`, harm: 0 }; }
   if (m.call) return { text: `Calls another of the taken to the line, while fewer than three stand.${then}`, harm: 0 };
   if (m.lay) return { text: `Lays ${['', 'one', 'two', 'three', 'four', 'five', 'six'][m.lay] || m.lay} Wither tiles on the board.${then}`, harm: 0 };
   const h = struckHero(B, !!m.back);
@@ -310,6 +335,8 @@ export function foesAct(B) {
     const act = { foe: f.key, move: m.id, name: m.name, hits: [], laid: [] };
     if (m.k) { const h = struckHero(B, !!m.back); if (h) act.hits.push(harmHero(B, h, Math.max(1, Math.round(f.attack * m.k) - armorOf(h)), m.heavy)); }
     if (m.lay) act.laid = layWither(B.board, m.lay, B.ai);
+    if (m.stone) act.laid = layStone(B.board, m.stone, B.ai);
+    if (m.all) for (const h of B.heroes.filter(alive)) act.hits.push(harmHero(B, h, Math.max(1, Math.round(f.attack * m.k) - armorOf(h))));
     if (m.steal) { act.stole = Math.min(B.crowns, m.steal); B.crowns -= act.stole; }
     if (m.alarm) { act.alarm = true; B.over = 'lost'; B.lostWhy = 'alarm'; }
     if (m.call && B.foes.filter(alive).length < 3) {
@@ -332,13 +359,20 @@ export function foesAct(B) {
   const w = B.wither;
   const spread = B.over || !w.spread || B.foeTurns % w.every ? [] : spreadWither(B.board, B.ai, w.spread);
   for (const h of B.heroes) { if (h.guard > 0) h.guard--; if (h.cover > 0) h.cover--; }
+  // A guest acts once a round, on their own count.
+  let guestAct = null;
+  if (B.guest && !B.over) {
+    B.guest.left--;
+    const f = front(B.foes);
+    if (B.guest.left <= 0 && f) { guestAct = { guest: B.guest.id, foe: f.key, harm: hurt(B, f, B.guest.harm, 'guest') }; B.guest.left = B.guest.every; checkOver(B); }
+  }
   // Simonus's Campfire Tune: a little mending after each foe turn, three times.
   let healed = [];
   if (B.tune > 0 && !B.over) { B.tune--; healed = heal(B, Math.round(5 * magicK(B.heroes.find((x) => x.id === 'simonus') || {}))); }
   // The spread can leave no move: shake the board here, and say so, so the screen can show it.
   const shuffled = !B.over && !hasMove(B.board.grid);
   if (shuffled) reshuffle(B.board);
-  return { acts, spread, shuffled, healed };
+  return { acts, spread, shuffled, healed, guestAct };
 }
 
 // ---------- choosing a move ----------
@@ -375,7 +409,7 @@ export function scoreMove(B, mv, who = B.turn) {
   return { score, harm, extra };
 }
 
-const FOE_SKILL = { captain: 0.8, farmhand: 0.55, dockhand: 0.55, skirmisher: 0.75, seer: 0.7, golem: 0.85, guard: 0.6, watchman: 0.7, breck: 0.8, warcaller: 0.8, greatauger: 0.8 };
+const FOE_SKILL = { rockgolem: 0.85, oldstone: 0.85, captain: 0.8, farmhand: 0.55, dockhand: 0.55, skirmisher: 0.75, seer: 0.7, golem: 0.85, guard: 0.6, watchman: 0.7, breck: 0.8, warcaller: 0.8, greatauger: 0.8 };
 export function chooseMove(B, who = B.turn, skill = null) {
   const moves = allMoves(B.board.grid);
   if (!moves.length) return null;

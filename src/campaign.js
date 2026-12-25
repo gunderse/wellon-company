@@ -7,28 +7,30 @@ import { HEROES, MEMORY_MAX, SONG_MEMORY } from './battle.js';
 // Three slots per hero: a weapon Erwin forges at the camp, a charm found on the road, and a keepsake
 // given by the story. Weapons add Attack; charms and keepsakes each bend one rule a little.
 export const WEAPONS = {
-  erwin: ['Erwin\u2019s sword', 'Tempered sword', 'Folded-steel sword'],
-  gideon: ['Oaken longbow', 'Iron-tipped arrows', 'Forged broadheads'],
-  pike: ['Pike\u2019s knife', 'Honed knife', 'Balanced knife'],
-  fox: ['The Fox\u2019s dagger', 'Honed dagger', 'Night-black dagger'],
-  simonus: ['Simonus\u2019s walking staff', 'Iron-shod staff', 'Ash-wood quarterstaff'],
+  erwin: ['Erwin\u2019s sword', 'Tempered sword', 'Folded-steel sword', 'Deep-seam steel sword'],
+  gideon: ['Oaken longbow', 'Iron-tipped arrows', 'Forged broadheads', 'Deep-seam broadheads'],
+  pike: ['Pike\u2019s knife', 'Honed knife', 'Balanced knife', 'Deep-seam knife'],
+  fox: ['The Fox\u2019s dagger', 'Honed dagger', 'Night-black dagger', 'Deep-seam dagger'],
+  simonus: ['Simonus\u2019s walking staff', 'Iron-shod staff', 'Ash-wood quarterstaff', 'Steel-capped quarterstaff'],
 };
-export const WEAPON_ATTACK = [0, 2, 4]; // Attack added at each tier
-export const FORGE_COST = [null, { crowns: 40, iron: 2 }, { crowns: 90, iron: 4 }]; // to reach tier 1, 2
+export const WEAPON_ATTACK = [0, 2, 4, 6]; // Attack added at each tier
+export const FORGE_COST = [null, { crowns: 40, iron: 2 }, { crowns: 90, iron: 4 }, { crowns: 150, iron: 6 }]; // to reach tier 1, 2, 3
 // Armor befitting each hero (Eric, 24 Dec: a weapon slot and an armor slot for each). Erwin makes it all:
 // mail for himself, iron-studded leather for Gideon, a coat lined with plates for Pike, light dark
 // leathers for The Fox, who must stay quick. Armor adds Armor and Life.
 export const ARMORS = {
-  erwin: ['Smith\u2019s leather apron', 'Riveted mail shirt', 'Folded-steel mail'],
-  gideon: ['Forestman\u2019s leathers', 'Studded leathers', 'Oak-dyed brigandine'],
-  pike: ['Pike\u2019s long coat', 'Plate-lined coat', 'Steel-ribbed greatcoat'],
-  fox: ['Thief\u2019s night leathers', 'Quilted dark leathers', 'Shadow-stitched leathers'],
-  simonus: ['Traveller\u2019s cloak', 'Lined wool cloak', 'Mail-lined cloak'],
+  erwin: ['Smith\u2019s leather apron', 'Riveted mail shirt', 'Folded-steel mail', 'Deep-seam steel mail'],
+  gideon: ['Forestman\u2019s leathers', 'Studded leathers', 'Oak-dyed brigandine', 'Steel-studded brigandine'],
+  pike: ['Pike\u2019s long coat', 'Plate-lined coat', 'Steel-ribbed greatcoat', 'Deep-seam greatcoat'],
+  fox: ['Thief\u2019s night leathers', 'Quilted dark leathers', 'Shadow-stitched leathers', 'Mail-backed night leathers'],
+  simonus: ['Traveller\u2019s cloak', 'Lined wool cloak', 'Mail-lined cloak', 'Steel-ringed cloak'],
 };
-export const ARMOR_BONUS = [{ armor: 0, life: 0 }, { armor: 1, life: 8 }, { armor: 2, life: 16 }];
-export const ARMOR_COST = [null, { crowns: 35, iron: 2 }, { crowns: 80, iron: 4 }];
+export const ARMOR_BONUS = [{ armor: 0, life: 0 }, { armor: 1, life: 8 }, { armor: 2, life: 16 }, { armor: 3, life: 24 }];
+export const ARMOR_COST = [null, { crowns: 35, iron: 2 }, { crowns: 80, iron: 4 }, { crowns: 130, iron: 6 }];
 export const SLOTS = ['weapon', 'armor'];
-export const MAX_TIER = 2; // in chapter 1; later chapters bring better metal
+// Two steps from the start; Ashenmoor's mines (chapter 6) bring the deep-seam steel for a third.
+export const MAX_TIER = 3;
+export const tierCap = (camp) => (camp && CHAPTERS[5] && chapterOpen(camp, CHAPTERS[5]) ? 3 : 2);
 
 export const CHARMS = {
   oak: { id: 'oak', name: 'Oak charm', text: '12 more Life.', life: 12 },
@@ -42,6 +44,7 @@ export const KEEPSAKES = {
   quill: { id: 'quill', name: 'Galley\u2019s quill', text: '2 more Magic: abilities strike 20% harder.', magic: 2 },
   ledger: { id: 'ledger', name: 'Breck\u2019s ledger', text: 'The first two foe blows each battle are turned aside.', ward: 2 },
   teatin: { id: 'teatin', name: 'Gerren\u2019s tea tin', text: '14 more Life.', life: 14 },
+  lamp: { id: 'lamp', name: 'A miner\u2019s lamp', text: 'Starts each battle with 5 mana.', mana: 5 },
 };
 // Freed folk at the camp: each one goes with the company for one battle, and adds 1 Armor to every hero.
 export const MILITIA_MAX = 12, MILITIA_PER_BATTLE = 1;
@@ -217,6 +220,37 @@ export const CHAPTERS = [
         after: '' },
     ],
   },
+  {
+    id: 'c6', name: 'Ashenmoor', map: 'art/map-c2.webp', camp: [22, 49], tint: 'ash',
+    intro: [
+      'Good evening. Ashenmoor is mining country: black hills, deep seams, and villages that smell of coal smoke and hot iron.',
+      'Galley grew up there, in the shadow of the pit-heads, and she said very little on the road north, which was not like her.',
+      'The miners had stopped coming up. Something in the deep seams had woken, and it was made of stone.',
+    ],
+    outro: [
+      'The Old Stone came apart in the deepest gallery of the mine, and the noise of it went on for a long time after.',
+      'The miners came up into the light, blinking, and Galley went from face to face until she had counted everyone she knew.',
+      'Erwin went down into the seam the next morning and came back with steel that rang when he struck it. But that is another evening\u2019s tale.',
+    ],
+    battles: [
+      { id: 'c6b1', name: 'The pit road', foes: ['rockgolem', 'skirmisher', 'seer'], at: [18, 82], iron: 5, hp: 1.5,
+        intro: 'Golems on the pit road. When one drops stone down a column, those stones won\u2019t move: match beside a stone twice to break it, or catch it in a Spark.',
+        after: 'The golem\u2019s pieces were the same black rock as the hills. Galley turned one over in her hands and said, \u201cThat came from the deep seam.\u201d' },
+      { id: 'c6b2', name: 'The slag heaps', foes: ['skirmisher', 'skirmisher', 'seer'], at: [40, 70], iron: 5, hp: 1.7, startWither: 12, theme: 'alance',
+        intro: 'Augers nest in the slag heaps, where the ground is already grey.',
+        after: 'A dark red raven came down out of the smoke and landed on Erwin\u2019s anvil. \u201cAlance,\u201d he said, by way of introduction, and nobody argued.' },
+      { id: 'c6b3', name: 'The winding house', foes: ['rockgolem', 'rockgolem', 'skirmisher'], at: [60, 82], iron: 6, hp: 1.5, guest: 'alance',
+        intro: 'Two golems guard the winding house. Alance flies with the company today: every few turns he grows to the size of a horse and comes down on the foe in front.',
+        after: 'With the winding house taken, the lift could go down again, and Alance rode it down on Erwin\u2019s shoulder.' },
+      { id: 'c6b4', name: 'The lamp room', foes: ['farmhand', 'farmhand', 'rockgolem'], at: [82, 47], iron: 6, hp: 1.9, guest: 'alance', keepsake: 'lamp',
+        intro: 'Miners, taken by the Wither down in the dark, and a golem driving them. With Simonus in the line, the miners can be freed.',
+        after: 'The freed miners gave the company a lamp from the lamp room, the one that had never once gone out.' },
+      { id: 'c6b5', name: 'The Old Stone', foes: ['oldstone', 'rockgolem'], at: [50, 22], iron: 8, boss: true, hp: 1.35, guest: 'alance',
+        won: 'The Old Stone breaks apart in the deepest gallery, and the mine falls quiet.',
+        intro: 'At the bottom of the deep seam waits the oldest golem of all. It drops stone, it shakes the whole company, and it strikes hard. The light shines upon us today.',
+        after: '' },
+    ],
+  },
 ];
 export const CAMP_AT = [9, 45]; // the camp's place on the chapter 1 map
 CHAPTERS[0].camp = CAMP_AT;
@@ -357,7 +391,7 @@ export function takeMilitia(camp, n) {
 // Erwin's forge: a better weapon or better armor, one step at a time.
 export function forgeCost(camp, id, slot = 'weapon') {
   const t = camp.gear[id][slot] || 0;
-  return t >= MAX_TIER ? null : (slot === 'armor' ? ARMOR_COST : FORGE_COST)[t + 1];
+  return t >= tierCap(camp) ? null : (slot === 'armor' ? ARMOR_COST : FORGE_COST)[t + 1];
 }
 export function canForge(camp, crowns, id, slot = 'weapon') {
   const c = forgeCost(camp, id, slot);

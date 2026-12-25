@@ -610,3 +610,16 @@ body.pickfoe .fcard:not(.down) { animation: pickme 1s ease-in-out infinite; }
 .findhero { padding: 6px 4px; }
 @media (max-height: 700px) { .dlg.find .note { display: none; } .findhead img { width: 56px; height: 56px; } }
 @media (max-height: 520px) and (orientation: landscape) { .dlg.find { width: min(760px, 96vw); } .findpick { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+/* chapter 6: a guest beside the company */
+.gcard { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 6px; border-radius: 12px; background: rgba(20, 12, 6, 0.75); box-shadow: inset 0 0 0 1.5px #7a2a3a; font-size: 11px; color: var(--muted); min-width: 62px; }
+.gcard .ring { width: 44px; height: 44px; border-radius: 50%; overflow: hidden; box-shadow: 0 0 0 2px #a8485a; }
+.gcard .ring img { width: 100%; height: 100%; object-fit: cover; }
+.gcard b { color: #f0b8c4; font-size: 12px; }
+.gcard.soon { box-shadow: inset 0 0 0 2px #ffb0c0, 0 0 14px rgba(255, 120, 150, 0.5); }
+body.land .gcard { flex-direction: row; gap: 6px; }
+.mapbox.tint-ash .mapimg { filter: grayscale(0.75) brightness(0.62) sepia(0.3) !important; }
+.mapbox.tint-hill .mapimg { filter: saturate(0.85) sepia(0.35) hue-rotate(-12deg) brightness(0.9) !important; }
+body:not(.land) .gcard { min-width: 0; max-width: 60px; padding: 4px 2px; }
+body:not(.land) .gcard .ring { width: 36px; height: 36px; }
+body:not(.land) .gcard .gleft { font-size: 10px; text-align: center; line-height: 1.15; }
+body:not(.land) #heroes:has(.gcard) .hcard .name { font-size: 12.5px; letter-spacing: 0; }
