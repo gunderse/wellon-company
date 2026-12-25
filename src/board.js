@@ -385,3 +385,24 @@ export function layWither(b, n, rand = b.rand) {
   }
   return changed;
 }
+// Turn up to n Wither tiles (not stone) back into gems, in place: Sorsha's planting and Maren's cure. Each
+// becomes `prefer` where that makes no line of three, else another colour that makes none, so nothing clears
+// by itself. Returns the tiles turned, for the screen.
+export function bloomWither(b, n, rand = b.rand, prefer = null) {
+  const cells = [];
+  for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) { const g = b.grid[r][c]; if (g.t === WITHER && !g.stone) cells.push([r, c]); }
+  const out = [];
+  const t = (r, c) => (r >= 0 && r < SIZE && c >= 0 && c < SIZE ? b.grid[r][c].t : -1);
+  const lines = (r, c, k) => (t(r, c - 1) === k && t(r, c - 2) === k) || (t(r, c + 1) === k && t(r, c + 2) === k) || (t(r, c - 1) === k && t(r, c + 1) === k)
+    || (t(r - 1, c) === k && t(r - 2, c) === k) || (t(r + 1, c) === k && t(r + 2, c) === k) || (t(r - 1, c) === k && t(r + 1, c) === k);
+  while (out.length < n && cells.length) {
+    const [r, c] = cells.splice(Math.floor(rand() * cells.length), 1)[0];
+    const kinds = [...COLOURS].sort(() => rand() - 0.5);
+    if (prefer !== null) kinds.unshift(prefer);
+    const k = kinds.find((x) => !lines(r, c, x));
+    if (k === undefined) continue;
+    b.grid[r][c].t = k;
+    out.push({ r, c, id: b.grid[r][c].id, t: k });
+  }
+  return out;
+}

@@ -5,7 +5,7 @@ import { sfx, unlock, music, pauseMusic, setFx, setMusicOn, setVoiceOn, speak, h
 import * as Save from './save.js';
 import * as C from './campaign.js';
 
-const { SIZE, KIND_NAMES, COLOURS, BLADE, WITHER } = Bd;
+const { SIZE, KIND_NAMES, COLOURS, BLADE, WITHER, TIDE, LANTERN } = Bd;
 const LIBRARY_URL = 'https://gunderse.github.io/wellon-library/';
 const CALM = 'music/hearth.mp3', BATTLE = 'music/survival.mp3';
 // Eric's own score. Ouldeon's theme under his tale, a hero's theme in that hero's own scenes and when
@@ -420,7 +420,7 @@ function buildCards() {
   $('foes').innerHTML = B.goal ? `<div class="goalcard"><span class="ghead">The forgery needs</span><div class="gtiles">${goalTiles(B.goal.need, B.goal.got)}</div><span class="gmoves"><b id="gleft">${B.goal.left}</b> moves left</span></div>` : B.foes.map((f, i) => `
     <button class="fcard" data-key="${f.key}" data-i="${i}" aria-label="${f.name}">
       <span class="tmark" aria-hidden="true"></span>
-      <span class="ring"><img class="pic" src="${f.pic}" alt=""><img class="fcol" src="${gemIcon(f.colour)}" alt=""></span>
+      <span class="ring"><img class="pic" src="${f.pic}" alt=""><img class="fcol" src="${gemIcon(f.colour)}" alt=""><span class="fatk" title="What its Blades do now, three in a line"><img src="${gemIcon(BLADE)}" alt="Blades"><b></b></span></span>
       <span class="info"><span class="name">${f.short}</span>
         <span class="life"><span class="trail"></span><span class="fill"></span><span class="lifenum"></span></span>
         <span class="intent"><b class="mi">${MOVE_ICON[f.move.id] || '!'}</b><span class="mt"></span></span></span>
@@ -458,7 +458,11 @@ function refresh() {
     el.querySelector('.fill').style.width = pct + '%';
     el.querySelector('.trail').style.width = pct + '%';
     el.querySelector('.lifenum').textContent = `${f.life}`;
-    el.querySelector('.mt').innerHTML = f.life > 0 ? `<span class="mn">${f.move.name} </span>in ${Math.max(1, f.left)}` : f.freed ? 'Freed' : '';
+    // The move's harm sits beside its count, and the Blades' harm on the ring (Eric, 25 Dec).
+    const fc = f.life > 0 ? Bt.forecast(B, f) : null;
+    el.querySelector('.mt').innerHTML = f.life > 0 ? `<span class="mn">${f.move.name} </span>in ${Math.max(1, f.left)}${fc.harm ? `<b class="mh" title="${fc.all ? 'Harm to each hero, at most' : 'Harm it will do'}">${fc.harm}</b>` : ''}` : f.freed ? 'Freed' : '';
+    el.querySelector('.fatk b').textContent = f.life > 0 ? Bt.foeBlade(B, f) : '';
+    el.dataset.prev = picking && picking.foe && f.life > 0 ? previewOn(f) : '';
     el.classList.toggle('freed', !!f.freed);
     if (f.drivenOff && f.life <= 0 && !el.dataset.off) { el.dataset.off = '1'; popText(el, 'Driven off!', 'freed'); }
     if (f.freed && !el.dataset.fr) { el.dataset.fr = '1'; popText(el, 'Freed!', 'freed'); bloom('fx-ward', el, { size: 1.5, ms: 900, rise: 16 }); sfx.spark(); }
@@ -495,7 +499,7 @@ function refresh() {
   if (B.guest && $('guest')) { $('guest').querySelector('.gleft').textContent = `${B.guest.move} in ${B.guest.left}`; $('guest').classList.toggle('soon', B.guest.left <= 1); }
   const lead = Bt.front(B.heroes), foe = Bt.front(B.foes);
   const blades = B.goal ? ` \u00b7 ${B.goal.left} moves left` : B.heist ? ` \u00b7 Locks ${B.heist.got} of ${B.heist.locks}` : lead && foe ? ` \u00b7 Blades: ${lead.short} strikes for ${bladeHarm(lead, foe, 3)}` : '';
-  $('turnlbl').textContent = B.over ? '' : picking ? (picking.foe ? 'Tap a foe' : 'Tap a gem') : B.turn === 'hero' ? 'Your move' + blades : 'The foes move' + (B.heist ? blades : '');
+  $('turnlbl').textContent = B.over ? '' : picking ? (picking.foe ? 'Choose a foe' : 'Choose a gem') : B.turn === 'hero' ? 'Your move' + blades : 'The foes move' + (B.heist ? blades : '');
   if (B.goal) {
     for (const [k, n] of Object.entries(B.goal.need)) { const t = document.querySelector(`.gtile[data-k="${k}"]`); if (t) { t.querySelector('b').textContent = `${B.goal.got[k]}/${n}`; t.classList.toggle('met', B.goal.got[k] >= n); } }
     if ($('gleft')) { $('gleft').textContent = B.goal.left; $('gleft').parentElement.classList.toggle('low', B.goal.left <= 3); }
@@ -565,7 +569,8 @@ function fillFoe() {
       <div class="atext"><b>${f.move.name}, in ${Math.max(1, f.left)} foe turn${Math.max(1, f.left) > 1 ? 's' : ''}</b><span>${fc.text}</span><span class="atgt">Every ${f.move.every} foe turns. ${f.move.alarm || f.move.escape ? 'Nothing hurries it' : `When the foes match ${KIND_NAMES[f.colour]} gems, it comes a turn sooner`}. Fine Print and Light Fingers put it off.</span></div>
     </div>
     ${f.processed ? `<p class="ftip taken">One of the taken. ${Bt.singer(B) ? `With Simonus standing, beating it frees it. The Song frees it at ${Bt.freeAt(f)} Life or less.` : 'With Simonus in the line, beating it would free it.'}</p>` : ''}
-    <p class="ftip">${f === Bt.front(B.foes) ? 'Your Blades strike this foe first.' : 'Blades strike the foe in front; Longbow Shot and the other aimed abilities can reach this one.'}</p>`;
+    <div class="bline"><img src="${gemIcon(BLADE)}" alt="">${foeBladeLine(f)}</div>
+    <p class="ftip">${f === Bt.front(B.foes) ? 'Your Blades strike this foe first.' : 'Your Blades strike the foe in front; Longbow Shot and the other aimed abilities can reach this one.'}</p>`;
   $('abil').querySelector('#abx').addEventListener('click', closeAbilities);
 }
 function openAbilities(id) {
@@ -580,6 +585,38 @@ function openAbilities(id) {
 function closeAbilities() {
   abilFor = null; foeFor = null; $('abil').hidden = true;
   document.querySelectorAll('.hcard').forEach((el) => el.classList.remove('open'));
+}
+function foeBladeLine(f) {
+  const h = Bt.struckHero(B);
+  if (!h) return `Attack ${f.attack}.`;
+  const n = (k) => Bt.foeBlade(B, f, k);
+  return f === Bt.front(B.foes)
+    ? `Attack ${f.attack}. When the foes match Blades, it strikes ${h.short} for ${n(3)} with three in a line, ${n(4)} with four, ${n(5)} with five.`
+    : `Attack ${f.attack}. Only the foe in front strikes with Blades; from the front this one would strike ${h.short} for ${n(3)} with three in a line.`;
+}
+// An ability's real numbers now, from the hero's stats and the foes' Armor.
+function abilityNowLine(h, a) {
+  const live = B.foes.filter(Bt.alive);
+  if (a.id === 'emberstrike' || a.id === 'fingers') {
+    const each = live.map((f) => `${f.short} ${Bt.abilityNow(B, h, a, f).harm}`).join(', ');
+    return each ? `Harm now: ${each}.` : '';
+  }
+  const v = Bt.abilityNow(B, h, a);
+  if (v.harm) return `Harm now: ${v.harm} to any foe.`;
+  if (v.heal && a.id === 'song') return `Heals ${v.heal} a hero.`;
+  if (v.armor) return `${h.short}\u2019s Armor: ${h.armor} to ${v.armor}.`;
+  if (a.id === 'lock') return v.clears ? `Clears ${v.clears} now.` : 'No Wither or stone on the board now.';
+  return '';
+}
+// What the picked ability would do to this foe, shown on its card while you choose.
+function previewOn(f) {
+  const h = B.heroes.find((x) => x.id === picking.hero), a = h && h.abilities.find((x) => x.id === picking.ability);
+  if (!a) return '';
+  const v = Bt.abilityNow(B, h, a, f);
+  if (v.harm) return `\u2212${v.harm}`;
+  if (a.id === 'song') return v.frees ? 'Frees' : 'Heals all';
+  if (v.delay) return `+${v.delay} turn${v.delay > 1 ? 's' : ''}`;
+  return '';
 }
 function bladeLine(h) {
   const f = Bt.front(B.foes), lead = Bt.front(B.heroes);
@@ -598,10 +635,11 @@ function fillAbilities() {
     ${h.abilities.map((a) => {
       const ok = Bt.canCast(B, h, a) && !busy;
       const tline = a.target === 'foe' ? `<span class="atgt">After Use, tap the foe it is for.</span>` : '';
+      const nline = abilityNowLine(h, a); const now = nline ? `<span class="anow">${nline}</span>` : '';
       const mline = a.memory ? `<span class="amem"><b>Memory ${B.memory} of ${Bt.MEMORY_MAX}.</b> ${B.memory >= Bt.SONG_MEMORY ? `Each Song takes ${Bt.SONG_MEMORY}, for good. Only you see this.` : 'The song has nothing left to take.'}</span>` : '';
       return `<div class="arow">
         <img class="aico" src="${a.icon}" alt="">
-        <div class="atext"><b>${a.name}${a.quick ? ' <em>quick</em>' : ''}</b><span>${a.text}</span>${tline}${mline}</div>
+        <div class="atext"><b>${a.name}${a.quick ? ' <em>quick</em>' : ''}</b><span>${a.text}</span>${now}${tline}${mline}</div>
         <button class="use primary ${ok ? 'gold' : ''}" data-a="${a.id}" ${ok ? '' : 'disabled'} aria-label="Use ${a.name}, ${a.cost} mana"><span class="ucost">${a.cost}</span>Use</button>
       </div>`;
     }).join('')}`;
@@ -697,23 +735,30 @@ function bark(hero, what, force = false) {
   lastBark = t; speak(`${hero}-${what}`);
 }
 
+// A gem's picture flies from its square on the board to a card. Long enough to follow at any speed
+// (Eric, 25 Dec: he still couldn't see where the gems went), shorter at higher speeds but never a blink.
+const FLY_MS = () => Math.max(560, 820 / speed);
+// The card a flight lands on pulses as it arrives.
+function landPulse(el, delay) { if (!el) return; setTimeout(() => { el.classList.remove('gain'); void el.offsetWidth; el.classList.add('gain'); }, delay); }
 // A gem's picture flies from its square on the board to a card.
 function gemFly(r, c, k, toEl, delay = 0) {
   if (!toEl || !canvas) return;
   const cr = canvas.getBoundingClientRect(), tr = (toEl.querySelector('.ring') || toEl).getBoundingClientRect();
-  const size = Math.max(22, cell * 0.7);
+  const size = Math.max(28, cell * 0.85);
   const x0 = cr.left + cellX(c) + cell / 2 - size / 2, y0 = cr.top + cellY(r) + cell / 2 - size / 2;
   const x1 = tr.left + tr.width / 2 - size / 2, y1 = tr.top + tr.height / 2 - size / 2;
   const im = document.createElement('img');
-  im.className = 'fx gemfly'; im.src = gemIcon(k); im.alt = ''; im.style.width = size + 'px';
+  im.className = 'fx gemfly k' + k; im.src = gemIcon(k); im.alt = ''; im.style.width = size + 'px';
   im.style.transform = `translate(${x0}px, ${y0}px)`;
   document.body.append(im);
   const mx = (x0 + x1) / 2 + (Math.random() - 0.5) * 40, my = Math.min(y0, y1) - 30;
   im.animate([
     { transform: `translate(${x0}px, ${y0}px) scale(1)`, opacity: 1 },
-    { transform: `translate(${mx}px, ${my}px) scale(0.85)`, opacity: 1, offset: 0.45 },
-    { transform: `translate(${x1}px, ${y1}px) scale(0.55)`, opacity: 0.7 },
-  ], { duration: 360 / speed, delay: delay / speed, easing: 'cubic-bezier(.4,0,.7,1)', fill: 'both' }).finished.catch(() => {}).then(() => im.remove());
+    // A beat in place, lifted and bright, so the eye catches it before it leaves the board.
+    { transform: `translate(${x0}px, ${y0 - 6}px) scale(1.3)`, opacity: 1, offset: 0.2 },
+    { transform: `translate(${mx}px, ${my}px) scale(0.95)`, opacity: 1, offset: 0.6 },
+    { transform: `translate(${x1}px, ${y1}px) scale(0.5)`, opacity: 0.85 },
+  ], { duration: FLY_MS(), delay: delay / speed, easing: 'cubic-bezier(.4,0,.7,1)', fill: 'both' }).finished.catch(() => {}).then(() => im.remove());
 }
 function floater(text, cls, fromRC, toEl) {
   if (!toEl) return;
@@ -844,21 +889,33 @@ async function animStep(st, res, chain) {
   sfx.match(chain, [...kinds].find((k) => k >= 0 && k < 7) ?? 0);
   if (st.blasts.length) sfx.blast(); else if (st.sparks.length) sfx.spark();
   if (chain >= 2) chainText = { text: `Chain \u00d7${chain}`, t0: now };
-  if (B.turn === 'hero' || res.mana.length) {
-    // Each matched gem flies to the hero whose mana it fills (Eric, 25 Dec), a few per hero so it stays quick.
-    const pool = {};
-    for (const x of st.cleared) (pool[x.t] = pool[x.t] || []).push(x);
-    let lag = 0;
+  // Every gem that someone gains flies to them (Eric, 25 Dec): mana to the heroes who take it, Blades to
+  // whoever strikes with them (the hero in front on your move, the foe in front on theirs), a foe's own
+  // colour to that foe when it hurries its move, Tide to hydrium it cracks, Lantern to a cloak it tears,
+  // Crowns to the purse.
+  const pool = {};
+  for (const x of st.cleared) (pool[x.t] = pool[x.t] || []).push(x);
+  const take = (k, n) => (pool[k] || []).splice(0, n);
+  let lag = 0, flew = false;
+  if (B.turn === 'hero') {
     for (const m of res.mana) {
       const to = heroEl(m.hero);
-      const from = (pool[m.k] || []).splice(0, Math.min(m.n, 4));
-      from.forEach((x, i) => gemFly(x.r, x.c, m.k, to, lag + i * 45));
-      lag += 30;
-      setTimeout(() => { popText(to, '+' + m.n, 'k' + m.k + ' mana'); to && to.classList.remove('gain'); void (to && to.offsetWidth); to && to.classList.add('gain'); }, (lag + 330) / speed);
+      take(m.k, Math.min(m.n, 6)).forEach((x, i) => { gemFly(x.r, x.c, m.k, to, lag + i * 50); flew = true; });
+      const at = (lag + FLY_MS() * speed * 0.9) / speed;
+      setTimeout(() => popText(to, '+' + m.n, 'k' + m.k + ' mana'), at); landPulse(to, at);
+      lag += 40;
     }
-    if (res.coin) { sfx.coin(); (pool[Bd.CROWN] || []).slice(0, 4).forEach((x, i) => gemFly(x.r, x.c, Bd.CROWN, $('crowns'), i * 45)); }
+    if (res.coin) { sfx.coin(); take(Bd.CROWN, 6).forEach((x, i) => { gemFly(x.r, x.c, Bd.CROWN, $('crowns'), i * 50); flew = true; }); }
+    if (res.cracked) { const el = foeEl(res.cracked.foe); take(TIDE, 4).forEach((x, i) => gemFly(x.r, x.c, TIDE, el, i * 50)); }
+    if (res.torn) { const el = foeEl(res.torn); take(LANTERN, 4).forEach((x, i) => gemFly(x.r, x.c, LANTERN, el, i * 50)); }
   }
-  for (const k of res.sped) { const f = B.foes.find((x) => x.key === k); (st.cleared.filter((x) => f && x.t === f.colour)).slice(0, 3).forEach((x, i) => gemFly(x.r, x.c, x.t, foeEl(k), i * 45)); setTimeout(() => popText(foeEl(k), 'Sooner!', 'soon'), 320 / speed); }
+  for (const k of res.sped) { const f = B.foes.find((x) => x.key === k); const el = foeEl(k); if (!f) continue; take(f.colour, 4).forEach((x, i) => { gemFly(x.r, x.c, x.t, el, i * 50); flew = true; }); setTimeout(() => popText(el, 'Sooner!', 'soon'), FLY_MS() * 0.9); landPulse(el, FLY_MS() * 0.9); }
+  if (res.hits.length) {
+    const striker = B.turn === 'foe' ? foeEl(frontFoe()?.key) : heroEl(lead()?.id);
+    take(BLADE, 5).forEach((x, i) => { gemFly(x.r, x.c, BLADE, striker, i * 50); flew = true; });
+    landPulse(striker, FLY_MS() * 0.9);
+  }
+  if (flew) await wait(FLY_MS() * speed * 0.85);
   await wait(240);
   if (res.hits.length) await bladeFx(res.hits, B.turn === 'foe');
   if (res.torn) { const el = foeEl(res.torn); popText(el, 'Cloak torn!', 'heavy'); bloom('fx-sparks', el, { size: 1.6, ms: 800, rise: 10 }); sfx.spark(); }
@@ -955,11 +1012,15 @@ async function showFoeActs({ acts, spread, shuffled, healed = [], guestAct = nul
     bloom('fx-ward', $('guest'), { size: 2.2, ms: 800, rise: 10 }); sfx.spark();
     for (const k of guestAct.freed) bloom('fx-ward', foeEl(k), { size: 1.6, ms: 900, rise: 16 });
     for (const x of guestAct.healed) { popText(heroEl(x.hero), '+' + x.heal, 'heal'); bloom('fx-heal', heroEl(x.hero), { size: 1.1, ms: 700, rise: 14 }); }
+    // Sorsha's planting and Maren's cure: Wither tiles turn back into gems where they lie.
+    for (const t of guestAct.bloomed || []) { flashes.push({ r: t.r, c: t.c, col: '#c4ec86', t0: now }); burst(t.r, t.c, t.t, 6); const v = visOf(t.id, t.r, t.c); v.s = 0.4; tween(v, { s: 1 }, 340, ease.back); }
+    // Dael's playing: a note flies to each hero, and their mana fills.
+    for (const x of guestAct.mana || []) { const to = heroEl(x.hero); fly('fx-sparks', $('guest'), to, { size: 40, ms: 420, spin: true }); setTimeout(() => popText(to, '+' + x.n, 'mana'), 420); landPulse(to, 420); }
     refresh(); await wait(600);
   } else if (guestAct) {
     const to = foeEl(guestAct.foe), from = $('guest');
     banner(`${B.guest.name}: ${B.guest.move}`, 'small');
-    await fly(B.guest.id === 'alance' ? 'fx-alance' : 'fx-arrow', from, to, { size: B.guest.id === 'alance' ? 90 : 60, ms: 420, arc: 50 });
+    await fly(B.guest.id === 'alance' ? 'fx-alance' : B.guest.id === 'hadley' ? 'fx-warcry' : 'fx-arrow', from, to, { size: B.guest.id === 'alance' ? 90 : 60, ms: 420, arc: 50 });
     bloom('fx-burst', to, { size: 1.8, ms: 650 }); sfx.hit(true); shake(to);
     popText(to, 'Heavy blow! \u2212' + guestAct.harm, 'heavy');
     refresh(); await wait(450);
@@ -993,8 +1054,9 @@ async function useAbility(heroId, abilityId) {
   if (a.target === 'gem') {
     picking = { hero: heroId, ability: abilityId };
     $('pick').hidden = false;
-    $('picktext').textContent = 'Tap a gem: every gem of that colour becomes a Blade.';
-    setTurn();
+    $('picktext').innerHTML = `<img src="${a.icon}" alt=""><span><b>Tap a gem</b>Every gem of that colour becomes a Blade.</span>`;
+    document.body.classList.add('pickgem');
+    setTurn(); refresh();
     return;
   }
   if (a.target === 'stars') return openStars(heroId, abilityId);
@@ -1002,9 +1064,9 @@ async function useAbility(heroId, abilityId) {
     // Never assume the target: the player picks one (Eric, 25 Dec).
     picking = { hero: heroId, ability: abilityId, foe: true };
     $('pick').hidden = false;
-    $('picktext').textContent = `Tap a foe for ${a.name}.`;
+    $('picktext').innerHTML = `<img src="${a.icon}" alt=""><span><b>Choose a foe</b>for ${a.name}. Each card shows what it will do.</span>`;
     document.body.classList.add('pickfoe');
-    setTurn();
+    setTurn(); refresh();
     return;
   }
   await runCast(heroId, abilityId, null);
@@ -1024,7 +1086,8 @@ function openStars(heroId, abilityId) {
   card.querySelector('#abx').addEventListener('click', () => { B.starsAlt = null; closeAbilities(); });
   card.querySelectorAll('.starsrow').forEach((b) => b.addEventListener('click', () => { unlock(); closeAbilities(); runCast(heroId, abilityId, b.dataset.c); }));
 }
-function cancelPick() { picking = null; $("pick").hidden = true; document.body.classList.remove('pickfoe'); if (B) setTurn(); }
+function nudgePick() { const el = $('pick'); el.classList.remove('nudge'); void el.offsetWidth; el.classList.add('nudge'); }
+function cancelPick() { picking = null; $("pick").hidden = true; document.body.classList.remove('pickfoe', 'pickgem'); if (B) { setTurn(); refresh(); } }
 async function runCast(heroId, abilityId, arg) {
   busy = true; selected = null; idle();
   const fx = Bt.cast(B, heroId, abilityId, arg);
@@ -1043,11 +1106,12 @@ async function runCast(heroId, abilityId, arg) {
   if (fx.removed) { clearOut(fx.removed.removed.map((x) => ({ ...x }))); stage(fx.removed.spawns); await wait(220); await fall(fx.removed.falls, fx.removed.spawns); }
   refresh();
   await wait(450);
-  if (!B.over && fx.settle) await settleBoard(null);
+  // Gems an ability turns that make a line of four or more earn an extra turn, as a move's would (Eric, 25 Dec).
+  const extra = !B.over && fx.settle ? await settleBoard(null) : false;
   resync();
   if (B.over) { setTurn(); return finish(); }
   if (fx.quick) { busy = false; refresh(); idle(); return; }
-  await afterMove(false);
+  await afterMove(extra);
 }
 
 // ---------- input ----------
@@ -1062,11 +1126,11 @@ canvas.addEventListener('pointerdown', (e) => {
   unlock();
   const at = cellAt(e);
   if (!at || busy || !B || B.turn !== 'hero' || B.over) return;
-  if (picking && picking.foe) { sfx.nope(); return; }
+  if (picking && picking.foe) { sfx.nope(); nudgePick(); return; }
   if (picking) {
     const t = B.board.grid[at[0]][at[1]].t;
     if (t === WITHER || t === BLADE) { sfx.nope(); return; }
-    const p = picking; picking = null; $('pick').hidden = true; setTurn();
+    const p = picking; cancelPick();
     runCast(p.hero, p.ability, t);
     return;
   }
@@ -1250,7 +1314,7 @@ function intro(b, quiet = false) {
     <p class="said"><img src="art/pt-ouldeon.webp" alt="">${b.intro}</p>
     <div class="partyline"><span class="lbl">Front to back${c.joined.length > 1 ? ': tap two heroes to swap places' : ''}</span>${C.lineFor(c, b).map((id, k) => `<button class="hchip swap ${party.includes(id) ? '' : 'rest'}" data-h="${id}"><img src="${Bt.HEROES[id].pic}" alt="">${Bt.HEROES[id].short}${party.includes(id) ? '' : '<i>rests</i>'}</button>`).join('')}</div>
     ${c.grit[b.id] ? `<p class="learned">${gritLine(b, c.grit[b.id])}</p>` : ''}
-    ${c.militia > 0 ? `<div class="militia"><img src="art/fg-militia.webp" alt=""><span><b>Militia</b> ${c.militia} freed ${c.militia > 1 ? 'folk wait' : 'person waits'} at the camp. One can come along: 1 more Armor for every hero this battle.</span><span class="step"><button class="ghost small" id="mminus" aria-label="Fewer">\u2212</button><b id="mnum">${Math.min(pendingMilitia, c.militia)}</b><button class="ghost small" id="mplus" aria-label="More">+</button></span></div>` : ''}
+    ${c.militia > 0 ? `<div class="militia"><img class="mpt" src="art/pt-militia.webp" alt=""><span><b>Militia</b> ${c.militia} freed ${c.militia > 1 ? 'folk wait' : 'person waits'} at the camp. One can come along: 1 more Armor for every hero this battle.</span><span class="step"><button class="ghost small" id="mminus" aria-label="Fewer">\u2212</button><b id="mnum">${Math.min(pendingMilitia, c.militia)}</b><button class="ghost small" id="mplus" aria-label="More">+</button></span></div>` : ''}
     ${b.road ? `<p class="learned">Mile ${b.road} \u00b7 farthest so far: ${c.road.best ? `mile ${c.road.best}` : 'none yet'}. Pays ${b.iron} Iron and ${b.purse} Crowns.</p>` : b.bounty ? `<p class="learned">Pays ${b.iron} Iron and ${b.purse} Crowns.</p>` : ''}
     <div class="row pinned">${btn('fight', c.won[b.id] ? 'Fight again' : 'Fight', 'primary gold')}${btn('tocamp', campAlert() ? 'Camp first <i class="dot"></i>' : 'Camp first', 'ghost')}</div>`, 'intro');
   if (!quiet) speak(b.id + '-intro');
@@ -1286,6 +1350,7 @@ function start(b, seed = null) {
   const sd = seed ?? (params.has('seed') ? Number(params.get('seed')) + battleNo - 1 : (Date.now() ^ (battleNo * 2654435761)) >>> 0);
   const militia = C.takeMilitia(camp(), pendingMilitia);
   if (militia) Save.save(S);
+  picking = null; $('pick').hidden = true; document.body.classList.remove('pickfoe', 'pickgem');
   B = Bt.newBattle({ seed: sd, fight: b, party: C.partyFor(camp(), b), level: S.settings.level, stats: (id) => C.heroStats(id, camp()), memory: camp().memory, militia, grit: camp().grit[b.id] || 0 });
   vis.clear(); dying = []; parts = []; beams = []; flashes = [];
   document.body.dataset.screen = 'battle';
@@ -1373,7 +1438,7 @@ function showFind(g, then) {
   const c = camp(), isCharm = g.kind === 'charm', item = isCharm ? C.CHARMS[g.id] : C.KEEPSAKES[g.id];
   const first = isCharm ? c.charms.length === 1 : c.keepsakes.length === 1;
   const line = c.order.filter((id) => c.joined.includes(id));
-  const change = (id) => { const before = C.heroStats(id, c); const trial = JSON.parse(JSON.stringify(c)); C.wear(trial, id, g.kind, g.id); return statDiff(before, C.heroStats(id, trial), id, g.kind, trial); };
+  const change = (id) => { const before = C.heroStats(id, c); const trial = JSON.parse(JSON.stringify(c)); C.wear(trial, id, g.kind, g.id); return statChanges(before, C.heroStats(id, trial)).map((d) => `<em class="${d.to < d.from ? 'down' : 'up'}">${d.label} ${d.from} \u2192 ${d.to}</em>`).join(' '); };
   dialog(`
     <div class="h">${isCharm ? 'A charm' : 'A keepsake'}</div>
     <div class="findhead"><img src="${isCharm ? charmIcon(g.id) : keepsakeIcon(g.id)}" alt=""><div><b>${item.name}</b><span>${item.text}</span></div></div>
@@ -1384,11 +1449,9 @@ function showFind(g, then) {
   on('later', then);
 }
 // What a change of gear does to a hero, in a few words: "Attack 9 \u2192 11".
-function statDiff(a, b) {
-  const out = [];
-  for (const [k, label] of [['life', 'Life'], ['armor', 'Armor'], ['attack', 'Attack'], ['magic', 'Magic'], ['mana', 'Starting mana'], ['ward', 'Blows turned aside']]) if ((a[k] || 0) !== (b[k] || 0)) out.push(`${label} ${a[k] || 0} \u2192 ${b[k] || 0}`);
-  return out.join(', ');
-}
+const STAT_LABELS = [['life', 'Life'], ['armor', 'Armor'], ['attack', 'Attack'], ['magic', 'Magic'], ['mana', 'Starting mana'], ['ward', 'Blows turned aside']];
+function statChanges(a, b) { return STAT_LABELS.filter(([k]) => (a[k] || 0) !== (b[k] || 0)).map(([k, label]) => ({ label, from: a[k] || 0, to: b[k] || 0 })); }
+function statDiff(a, b) { return statChanges(a, b).map((d) => `${d.label} ${d.from} \u2192 ${d.to}`).join(', '); }
 
 // ---------- the camp: each hero's sheet, and Erwin's forge ----------
 // Eric's painted gear (art kit sheets coo-02 and coo-06).
@@ -1450,10 +1513,11 @@ function previewPanel(c, p) {
     const owner = Object.keys(c.gear).find((id) => id !== p.id && c.gear[id][p.slot] === p.x);
     if (owner) foot = `<span class="pvshort">${Bt.HEROES[owner].short} takes it off.</span>`;
   }
-  const diff = statDiff(before, C.heroStats(p.id, trial));
+  // A number that goes up shows green, one that goes down red (Eric, 25 Dec).
+  const diff = statChanges(before, C.heroStats(p.id, trial));
   return `<div class="pvback"><div class="preview">
     <div class="pvhead"><img src="${icon}" alt=""><div><b>${name}</b><span>for ${H.short}: ${effect}</span></div></div>
-    <div class="pvdiff">${diff ? diff.split(', ').map((x) => `<span>${x.replace('\u2192', '<i>\u2192</i>')}</span>`).join('') : '<span>No change to the numbers</span>'}</div>
+    <div class="pvdiff">${diff.length ? diff.map((d) => `<span class="${d.to < d.from ? 'down' : 'up'}">${d.label} ${d.from}<i>\u2192</i>${d.to}</span>`).join('') : '<span>No change to the numbers</span>'}</div>
     ${foot}
     <div class="row">${ok ? btn('pvgo', go, 'primary gold') : ''}${btn('pvno', ok ? 'Not now' : 'Back', 'ghost')}</div>
   </div></div>`;

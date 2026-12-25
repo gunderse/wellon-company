@@ -1,8 +1,8 @@
 // The Company of the Oak: a battle's rules, apart from drawing. Milestone 2: a party of four heroes
 // against up to three foes. Every name, number and line here is Claude's draft for Eric to change.
-import { SIZE, EMBER, OAK, TIDE, LANTERN, SHADE, BLADE, CROWN, WITHER, COLOURS, newBoard, step, allMoves, swapCells, swapMatches, reshuffle, hasMove, lookahead, rng, removeCells, spreadWither, layWither, layLocks, layStone, layColumn, witherCount, dealRow, nextRow } from './board.js';
+import { SIZE, EMBER, OAK, TIDE, LANTERN, SHADE, BLADE, CROWN, WITHER, COLOURS, newBoard, step, allMoves, swapCells, swapMatches, reshuffle, hasMove, lookahead, rng, removeCells, spreadWither, layWither, layLocks, layStone, layColumn, bloomWither, witherCount, dealRow, nextRow } from './board.js';
 
-export const VERSION = '0.15.1';
+export const VERSION = '0.16.0';
 export const MANA_MAX = 16;
 // Once a third of the board is grey, every colour match gives half the mana.
 export const CHOKE = Math.ceil((SIZE * SIZE) / 3);
@@ -108,7 +108,7 @@ Object.assign(FOES, {
   oldstone: { id: 'oldstone', name: 'The Old Stone of the Deep Seam', short: 'Old Stone', pic: 'art/pt-oldstone.webp', life: 280, attack: 9, armor: 3, colour: TIDE, boss: true,
     moves: [
       { id: 'rockfall', name: 'Rockfall', every: 3, text: 'drops four stones down one column', stone: 4 },
-      { id: 'quake', name: 'Quake', every: 3, text: 'shakes the whole company', k: 1.0, all: true },
+      { id: 'quake', name: 'Quake', every: 3, text: 'shakes the whole company', k: 1.15, all: true },
       { id: 'fist', name: 'Stone Fist', every: 3, text: 'crushes the front hero', k: 2.4, heavy: true },
     ] },
 });
@@ -144,14 +144,14 @@ FOES.andanna.move = FOES.andanna.moves[0];
 Object.assign(FOES, {
   dreid: { id: 'dreid', name: 'Dreid', short: 'Dreid', pic: 'art/pt-dreid.webp', life: 170, attack: 10, armor: 1, colour: LANTERN, boss: true, veil: true,
     moves: [
-      { id: 'goldfire', name: 'Golden Fire', every: 3, text: 'burns every hero', k: 1.1, all: true },
+      { id: 'goldfire', name: 'Golden Fire', every: 3, text: 'burns every hero', k: 1.25, all: true },
       { id: 'bloom', name: 'Wither Bloom', every: 3, text: 'lays five Wither tiles', lay: 5 },
       { id: 'summon', name: 'Call the Taken', every: 3, text: 'calls one of the taken to the line', call: 'farmhand', callMax: 2 },
     ] },
   vile: { id: 'vile', name: 'Vile', short: 'Vile', pic: 'art/pt-vile.webp', life: 400, attack: 12, armor: 8, colour: TIDE, boss: true, hydrium: true, drivenOff: true,
     moves: [
       { id: 'column', name: 'Column Sword', every: 3, text: 'brings the great sword down on the front hero and a column of the board', k: 2.2, heavy: true, column: 6 },
-      { id: 'tread', name: 'Tread', every: 3, text: 'shakes every hero off their feet', k: 0.8, all: true },
+      { id: 'tread', name: 'Tread', every: 3, text: 'shakes every hero off their feet', k: 0.95, all: true },
       { id: 'hydrium', name: 'Hydrium Plates', every: 3, text: 'mends two points of its armor', mendArmor: 2 },
     ] },
 });
@@ -169,9 +169,21 @@ export const GUESTS = {
   // standing, its light mends the company (the plan's draft).
   // Galley Laas, first mate of the Wren [Bible]; she hooks a foe off its stride (the plan's draft). Stand-in
   // picture: her quill keepsake, until her portrait is painted.
-  galley: { id: 'galley', name: 'Galley', pic: 'art/ks-quill.webp', every: 4, harm: 14, delay: 1, move: 'Boarding Hook', text: 'hooks the front foe for 14 and drags its move a turn later' },
+  galley: { id: 'galley', name: 'Galley', pic: 'art/pt-galley.webp', every: 4, harm: 14, delay: 1, move: 'Boarding Hook', text: 'hooks the front foe for 14 and drags its move a turn later' },
   // Keeper Gerren, who poured The Fox his tea [Bible]: A Pot of Tea mends the company (the plan's draft).
-  gerren: { id: 'gerren', name: 'Keeper Gerren', pic: 'art/ks-teatin.webp', every: 5, mend: 14, mendOnly: true, move: 'A Pot of Tea', text: 'pours for everyone: every hero is mended for 14' },
+  gerren: { id: 'gerren', name: 'Keeper Gerren', pic: 'art/pt-gerren.webp', every: 5, mend: 14, mendOnly: true, move: 'A Pot of Tea', text: 'pours for everyone: every hero is mended for 14' },
+  // From the Tales [Tales; Eric 25 Dec: "yes include sorsha and others"]. Their moves are the plan's drafts.
+  // Sorsha, the healer princess of House Sorren who plants an acorn in the Wither: Larchbloom mends every hero
+  // and turns Wither tiles back to Oak.
+  sorsha: { id: 'sorsha', name: 'Sorsha', pic: 'art/fx-heal.webp', every: 5, mend: 10, bloom: 3, prefer: 1, move: 'Larchbloom', text: 'mends every hero for 10 and plants three Wither tiles back into Oak gems' },
+  // Maren, the herbalist who walks into the poisoned lands and reads symptoms, not stories: her cure turns
+  // Wither tiles back into gems.
+  maren: { id: 'maren', name: 'Maren', pic: 'art/fx-puff.webp', every: 4, bloom: 5, move: 'Read the Symptoms', text: 'cures five Wither tiles, turning them back into gems' },
+  // Hadley, the stable hand, and Tempest, the warhorse that chose him: a charge through the line to the foe
+  // at the back.
+  hadley: { id: 'hadley', name: 'Hadley and Tempest', short: 'Tempest', pic: 'art/fx-warcry.webp', every: 5, harm: 20, back: true, move: 'Tempest\u2019s Charge', text: 'charges through the line and strikes the foe at the back for 20, whatever its Armor' },
+  // Dael, the wandering bard who plays Lira's instrument, which carries memory: every hero gains mana.
+  dael: { id: 'dael', name: 'Dael', pic: 'art/ab-tune.webp', every: 6, mana: 3, move: 'Lira\u2019s Instrument', text: 'plays, and every hero gains 3 mana' },
   ouldeon: { id: 'ouldeon', name: 'Ouldeon', pic: 'art/pt-ouldeon.webp', every: 7, frees: true, mend: 12, move: 'White Sun', text: 'frees every one of the taken who stands, or, with none, mends every hero for 12' },
 };
 export const FIGHTS = [
@@ -262,7 +274,7 @@ function harmHero(B, h, n, heavy = false) {
   return { hero: h.id, harm: hurt(B, h, n), heavy };
 }
 // Abilities strike harder with Magic: a tenth more for each point.
-const magicK = (h) => 1 + 0.1 * (h.magic || 0);
+export const magicK = (h) => 1 + 0.1 * (h.magic || 0);
 
 // Apply one round's results for whoever's turn it is. Returns what happened, for the screen.
 export function applyStep(B, st) {
@@ -395,6 +407,31 @@ export function cast(B, heroId, abilityId, arg = null) {
   return fx;
 }
 
+// What a foe's Blades would do now: three in a line, on the hero they would strike. Only the foe in front
+// strikes with Blades, but every foe's card shows its number (Eric, 25 Dec: foes show their attack's harm).
+export function foeBlade(B, f, n = 3) {
+  const h = struckHero(B);
+  if (!h) return 0;
+  return Math.max(1, strikeHarm(f.attack, { size: n, longest: n }) - armorOf(h));
+}
+// What an ability would do now, worked out from the hero's stats and the foe's Armor (Eric, 25 Dec: show the
+// real amounts). `f` is the foe it would be aimed at; without one, the front foe.
+export function abilityNow(B, h, a, f = null) {
+  const foe = f || front(B.foes), mk = magicK(h);
+  switch (a.id) {
+    case 'emberstrike': return foe ? { harm: Math.max(1, Math.round(h.attack * 2 * mk) - foe.armor) } : {};
+    case 'longbow': return { harm: Math.round(h.attack * 2.5 * mk) };
+    case 'fingers': return foe ? { harm: Math.max(1, Math.round(h.attack * mk) - foe.armor), coin: 12, delay: 1 } : {};
+    case 'fineprint': return { delay: 2 };
+    case 'song': return { heal: Math.round(16 * mk), frees: !!(foe && foe.processed && foe.life <= freeAt(foe)) };
+    case 'tune': return { heal: 5, turns: 3 };
+    case 'holdline': return { armor: h.armor + 3, turns: 3 };
+    case 'cover': return { turns: 2 };
+    case 'lock': { let n = 0; for (const row of B.board.grid) for (const c of row) if (c.t === WITHER) n++; return { clears: Math.min(6, n) }; }
+    default: return {};
+  }
+}
+
 // What a foe's next move will do if it landed now, for the foe's card.
 export function forecast(B, f) {
   const m = f.move;
@@ -402,7 +439,7 @@ export function forecast(B, f) {
   if (m.alarm) return { text: 'Sounds the alarm, and the heist is over.', harm: 0 };
   if (m.escape) return { text: `Slips toward the window (${f.slips} of ${m.escape})${f.slips >= m.escape - 1 ? ', and this time he gets away' : ''}.${then}`, harm: 0 };
   if (m.stone) return { text: `Drops ${['', 'one', 'two', 'three', 'four', 'five'][m.stone] || m.stone} stones down one column. Stone can\u2019t move: a match beside it cracks it, a second breaks it.${then}`, harm: 0 };
-  if (m.all) { const hs = B.heroes.filter(alive); const each = hs.map((h) => `${h.short} ${Math.max(1, Math.round(f.attack * m.k) - armorOf(h))}`); return { text: `Strikes every hero: ${each.join(', ')}.${then}`, harm: 0 }; }
+  if (m.all) { const hs = B.heroes.filter(alive); const ns = hs.map((h) => (B.wardTurns > 0 || h.ward > 0 ? 0 : Math.max(1, Math.round(f.attack * m.k) - armorOf(h)))); const each = hs.map((h, i) => `${h.short} ${ns[i]}`); return { text: `Strikes every hero: ${each.join(', ')}.${then}`, harm: Math.max(0, ...ns), all: true }; }
   if (m.heal) return { text: `Mends every foe for ${m.heal} Life.${then}`, harm: 0 };
   if (m.rally) return { text: `Brings every other foe\u2019s move a turn nearer.${then}`, harm: 0 };
   if (m.spreadNow) return { text: `The Wither spreads ${m.spreadNow} times at once.${then}`, harm: 0 };
@@ -430,7 +467,9 @@ export function foesAct(B) {
     if (f.left > 0) continue;
     const m = f.move;
     const act = { foe: f.key, move: m.id, name: m.name, hits: [], laid: [] };
-    if (m.k) { const h = struckHero(B, !!m.back); if (h) act.hits.push(harmHero(B, h, Math.max(1, Math.round(f.attack * m.k) - armorOf(h)), m.heavy)); }
+    // A move on every hero (Quake, Golden Fire, Tread) lands once on each, the front hero too, not twice
+    // (it used to land twice on the front hero; their strength went up a little to make up the rest).
+    if (m.k && !m.all) { const h = struckHero(B, !!m.back); if (h) act.hits.push(harmHero(B, h, Math.max(1, Math.round(f.attack * m.k) - armorOf(h)), m.heavy)); }
     if (m.lay) act.laid = layWither(B.board, m.lay, B.ai);
     if (m.stone) act.laid = layStone(B.board, m.stone, B.ai);
     if (m.spreadNow) act.laid = spreadWither(B.board, B.ai, m.spreadNow);
@@ -471,7 +510,7 @@ export function foesAct(B) {
   let guestAct = null;
   if (B.guest && !B.over) {
     B.guest.left--;
-    const f = front(B.foes);
+    let f = front(B.foes);
     if (B.guest.left <= 0 && f && B.guest.frees) {
       const taken = B.foes.filter((o) => alive(o) && o.processed);
       for (const o of taken) free(B, o);
@@ -479,8 +518,18 @@ export function foesAct(B) {
       B.guest.left = B.guest.every; checkOver(B);
     } else if (B.guest.left <= 0 && f && B.guest.mendOnly) {
       guestAct = { guest: B.guest.id, freed: [], healed: heal(B, B.guest.mend) }; B.guest.left = B.guest.every;
+    } else if (B.guest.left <= 0 && f && B.guest.bloom) {
+      guestAct = { guest: B.guest.id, freed: [], healed: B.guest.mend ? heal(B, B.guest.mend) : [], bloomed: bloomWither(B.board, B.guest.bloom, B.ai, B.guest.prefer ?? null) };
+      B.guest.left = B.guest.every;
+    } else if (B.guest.left <= 0 && f && B.guest.mana) {
+      const gave = [];
+      for (const h of B.heroes) if (alive(h) && h.mana < MANA_MAX) { const n = Math.min(B.guest.mana, MANA_MAX - h.mana); h.mana += n; gave.push({ hero: h.id, n }); }
+      guestAct = { guest: B.guest.id, freed: [], healed: [], mana: gave };
+      B.guest.left = B.guest.every;
     } else if (B.guest.left <= 0 && f) {
-      guestAct = { guest: B.guest.id, foe: f.key, harm: hurt(B, f, B.guest.harm, 'guest') };
+      const t = B.guest.back ? B.foes.filter(alive).pop() : f;
+      guestAct = { guest: B.guest.id, foe: t.key, harm: hurt(B, t, B.guest.harm, 'guest') };
+      f = t;
       if (B.guest.delay && alive(f)) f.left += B.guest.delay;
       B.guest.left = B.guest.every; checkOver(B);
     }
@@ -602,8 +651,9 @@ export function botCast(B) {
       if (a.target === 'gem') { const n = [0, 0, 0, 0, 0]; B.board.grid.flat().forEach((g) => { if (g.t < 5) n[g.t]++; }); arg = n.indexOf(Math.max(...n)); }
       const fx = cast(B, h.id, a.id, arg);
       if (!fx) continue;
-      if (fx.settle) settle(B);
-      if (!fx.quick) { endMove(B, false); return true; }
+      // Gems an ability turns that make a line of four or more earn an extra turn, as a move's would (Eric, 25 Dec).
+      const extra = fx.settle ? settle(B) : false;
+      if (!fx.quick) { endMove(B, extra); return true; }
     }
   }
   return false;

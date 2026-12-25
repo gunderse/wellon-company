@@ -722,3 +722,37 @@ body:not(.land) #heroes:has(.gcard) .hcard .name { font-size: 12.5px; letter-spa
   body.land[data-guest="1"] .hcard .more { gap: 2px; margin-top: 2px; padding-top: 4px; }
   body.land[data-guest="1"] .hcard .ha img { width: 18px; height: 18px; }
 }
+
+/* v0.16: gems that fly to whoever gains them glow in their colour, and the card they land on pulses. */
+.fx.gemfly { filter: drop-shadow(0 0 5px rgba(255, 244, 200, 1)) drop-shadow(0 0 12px rgba(255, 210, 120, 0.85)) drop-shadow(0 2px 4px rgba(0,0,0,0.6)); }
+.fcard.gain .ring { animation: gain .45s ease-out; }
+/* Each foe's Blades harm on its ring; dimmed for foes not in front, who don't strike with Blades. */
+.fcard .fatk { position: absolute; left: -7px; top: -6px; display: inline-flex; align-items: center; gap: 1px; height: 20px; padding: 0 5px 0 2px; border-radius: 10px; background: #2a1b12; border: 1.5px solid #c9a24a; font-family: Lilita, sans-serif; font-size: 12px; line-height: 1; color: #ffe08a; z-index: 2; font-variant-numeric: tabular-nums; }
+.fcard .fatk img { width: 14px; height: 14px; }
+.fcard .fatk b { font-weight: 400; }
+.fcard .fatk:has(b:empty) { display: none; }
+.fcard:not(.front) .fatk { border-color: #6b5a40; color: #c9b590; }
+.fcard:not(.front) .fatk img { opacity: 0.6; }
+.intent .mh { margin-left: 5px; padding: 0 5px; border-radius: 7px; background: #8a2414; color: #ffe0c8; font-family: Lilita, sans-serif; font-weight: 400; font-size: 12px; line-height: 16px; }
+/* The tooltip's text stays inside the painted frame, clear of its gold corners. */
+#abil { padding: 6px 8px 8px; }
+#abil .ahead { padding-left: 22px; }
+#abil .ftip, #abil .fstats { padding: 0 4px; }
+.anow { color: #ffd27a; font-weight: 700; font-size: 12px; }
+/* Choosing a target: the board dims, the prompt sits big and gold by the foes, and each foe card shows what
+   the ability will do to it (Eric, 25 Dec: make the next step much clearer). */
+body.pickfoe #board { filter: brightness(0.4) saturate(0.6); transition: filter .2s; }
+#pick { font-size: 15px; }
+#pick #picktext { display: flex; align-items: center; gap: 10px; text-align: left; }
+#pick #picktext img { width: 40px; height: 40px; flex: none; }
+#pick #picktext span { display: flex; flex-direction: column; line-height: 1.25; color: var(--ink); }
+#pick #picktext b { font-family: Lilita, sans-serif; font-weight: 400; font-size: 20px; color: #ffe08a; }
+body.pickfoe #pick, body.pickgem #pick { animation: pickglow 1.1s ease-in-out infinite; }
+body.pickfoe #pick { top: 12px; bottom: auto; }
+@keyframes pickglow { 50% { box-shadow: inset 0 0 0 2px #ffe08a, 0 0 22px rgba(255, 210, 110, 0.75); } }
+#pick.nudge { animation: nudge .35s ease-in-out 1; }
+@keyframes nudge { 25% { transform: translateX(calc(-50% - 8px)); } 75% { transform: translateX(calc(-50% + 8px)); } }
+.fcard[data-prev]:not([data-prev=""])::before { content: attr(data-prev); position: absolute; left: 2px; bottom: -10px; white-space: nowrap; font-family: Lilita, sans-serif; font-size: 15px; line-height: 1; padding: 3px 9px; border-radius: 9px; background: #8a2414; border: 1.5px solid #ffe08a; color: #fff2dc; z-index: 5; pointer-events: none; box-shadow: 0 2px 6px rgba(0,0,0,0.6); }
+.militia img.mpt { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 2px #c9a24a; }
+.pvdiff span.down { color: #ff8a70; box-shadow: inset 0 0 0 1px rgba(255, 110, 80, 0.45); }
+.findhero span em { font-style: normal; display: block; } .findhero span em.down { color: #ff8a70; }
