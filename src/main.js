@@ -932,7 +932,13 @@ async function showFoeActs({ acts, spread, shuffled, healed = [], guestAct = nul
     await wait(320);
   }
   // The board was already shaken up by the rules: move each gem's picture to where it went.
-  if (guestAct) {
+  if (guestAct && guestAct.freed) {
+    banner(`${B.guest.name}: ${B.guest.move}`, 'small');
+    bloom('fx-ward', $('guest'), { size: 2.2, ms: 800, rise: 10 }); sfx.spark();
+    for (const k of guestAct.freed) bloom('fx-ward', foeEl(k), { size: 1.6, ms: 900, rise: 16 });
+    for (const x of guestAct.healed) { popText(heroEl(x.hero), '+' + x.heal, 'heal'); bloom('fx-heal', heroEl(x.hero), { size: 1.1, ms: 700, rise: 14 }); }
+    refresh(); await wait(600);
+  } else if (guestAct) {
     const to = foeEl(guestAct.foe), from = $('guest');
     banner(`${B.guest.name}: ${B.guest.move}`, 'small');
     await fly('fx-alance', from, to, { size: 90, ms: 420, arc: 50 });

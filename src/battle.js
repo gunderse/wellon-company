@@ -2,7 +2,7 @@
 // against up to three foes. Every name, number and line here is Claude's draft for Eric to change.
 import { SIZE, EMBER, OAK, TIDE, LANTERN, SHADE, BLADE, CROWN, WITHER, COLOURS, newBoard, step, allMoves, swapCells, swapMatches, reshuffle, hasMove, lookahead, rng, removeCells, spreadWither, layWither, layLocks, layStone, layColumn, witherCount, dealRow, nextRow } from './board.js';
 
-export const VERSION = '0.12.0';
+export const VERSION = '0.12.1';
 export const MANA_MAX = 16;
 // Once a third of the board is grey, every colour match gives half the mana.
 export const CHOKE = Math.ceil((SIZE * SIZE) / 3);
@@ -141,9 +141,9 @@ FOES.andanna.move = FOES.andanna.moves[0];
 // Chapter 9, the Wither front [Novel, Bible: Dreid and Vile; the plan: Dreid's cloak turns Blades, Tide cracks
 // Vile's hydrium]. Vile is driven off, not killed (Eric, 25 Dec). How they fight is the plan's draft.
 Object.assign(FOES, {
-  dreid: { id: 'dreid', name: 'Dreid', short: 'Dreid', pic: 'art/pt-dreid.webp', life: 150, attack: 7, armor: 1, colour: LANTERN, boss: true, veil: true,
+  dreid: { id: 'dreid', name: 'Dreid', short: 'Dreid', pic: 'art/pt-dreid.webp', life: 170, attack: 10, armor: 1, colour: LANTERN, boss: true, veil: true,
     moves: [
-      { id: 'goldfire', name: 'Golden Fire', every: 3, text: 'burns every hero', k: 0.9, all: true },
+      { id: 'goldfire', name: 'Golden Fire', every: 3, text: 'burns every hero', k: 1.1, all: true },
       { id: 'bloom', name: 'Wither Bloom', every: 3, text: 'lays five Wither tiles', lay: 5 },
       { id: 'summon', name: 'Call the Taken', every: 3, text: 'calls one of the taken to the line', call: 'farmhand', callMax: 2 },
     ] },
@@ -164,6 +164,9 @@ FOES.oldstone.move = FOES.oldstone.moves[0];
 // of a horse for one crushing blow [Bible]; at full size he cannot speak, so he says nothing here.
 export const GUESTS = {
   alance: { id: 'alance', name: 'Alance', pic: 'art/pt-alance.webp', every: 5, harm: 24, move: 'Full Size', text: 'grows from raven to horse size and comes down on the front foe, whatever its Armor' },
+  // Ouldeon in the finale: White Sun, the spell from the novel, frees every one of the taken [Novel]; with none
+  // standing, its light mends the company (the plan's draft).
+  ouldeon: { id: 'ouldeon', name: 'Ouldeon', pic: 'art/pt-ouldeon.webp', every: 7, frees: true, mend: 12, move: 'White Sun', text: 'frees every one of the taken who stands, or, with none, mends every hero for 12' },
 };
 export const FIGHTS = [
   { id: 'doves', name: 'The edge of Dove\u2019s Landing', foes: ['farmhand', 'farmhand'], intro: 'Two of the village\u2019s own, taken by the Wither, black-eyed and slow.' },
@@ -458,7 +461,12 @@ export function foesAct(B) {
   if (B.guest && !B.over) {
     B.guest.left--;
     const f = front(B.foes);
-    if (B.guest.left <= 0 && f) { guestAct = { guest: B.guest.id, foe: f.key, harm: hurt(B, f, B.guest.harm, 'guest') }; B.guest.left = B.guest.every; checkOver(B); }
+    if (B.guest.left <= 0 && f && B.guest.frees) {
+      const taken = B.foes.filter((o) => alive(o) && o.processed);
+      for (const o of taken) free(B, o);
+      guestAct = { guest: B.guest.id, freed: taken.map((o) => o.key), healed: taken.length ? [] : heal(B, B.guest.mend) };
+      B.guest.left = B.guest.every; checkOver(B);
+    } else if (B.guest.left <= 0 && f) { guestAct = { guest: B.guest.id, foe: f.key, harm: hurt(B, f, B.guest.harm, 'guest') }; B.guest.left = B.guest.every; checkOver(B); }
   }
   // Simonus's Campfire Tune: a little mending after each foe turn, three times.
   let healed = [];
