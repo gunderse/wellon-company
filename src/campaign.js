@@ -47,6 +47,7 @@ export const KEEPSAKES = {
   ledger: { id: 'ledger', name: 'Breck\u2019s ledger', text: 'The first two foe blows each battle are turned aside.', ward: 2 },
   teatin: { id: 'teatin', name: 'Gerren\u2019s tea tin', text: '14 more Life.', life: 14 },
   lamp: { id: 'lamp', name: 'A miner\u2019s lamp', text: 'Starts each battle with 5 mana.', mana: 5 },
+  seal: { id: 'seal', name: 'The garrison\u2019s seal', text: 'Every foe\u2019s first move comes a turn later.', delay: 1 },
   wardchip: { id: 'wardchip', name: 'A chip of the Ward-Stone', text: 'The first foe blow each battle is turned aside, and 6 more Life.', ward: 1, life: 6 },
 };
 // Freed folk at the camp: each one goes with the company for one battle, and adds 1 Armor to every hero.
@@ -285,6 +286,37 @@ export const CHAPTERS = [
         after: '' },
     ],
   },
+  {
+    id: 'c8', name: 'The Narrows', map: 'art/map-c4.webp', camp: [17, 46], tint: 'ash',
+    intro: [
+      'Good evening. East of Greyveil the land pinches into the Narrows: a pass between cliffs, one road through it, and a garrison holding the road.',
+      'The garrison answered to Andanna, and Andanna answered to Dreid. The soldiers on its walls had been ordinary men and women once. Now their eyes were black, and they did whatever they were told.',
+      'Nothing goes east without passing the Narrows. Not the company, and not the end of this tale.',
+    ],
+    outro: [
+      'Andanna went back through the gate and east toward Dreid, and the garrison of the Narrows stood in the road without orders, and then, one by one, sat down.',
+      'Simonus played for them until the stars came out. Eryss counted those stars, and did not like what they said about the road ahead.',
+      'Eight chapters, and the way east is open. What waits at the end of it is the last tale of all, and we shall need a fresh fire for that one.',
+    ],
+    battles: [
+      { id: 'c8b1', name: 'The Narrows road', foes: ['hound', 'hound', 'skirmisher'], at: [22, 79], iron: 7, hp: 1.4,
+        intro: 'Wither hounds run the road ahead of the garrison. They go for the back of the line, and they come in packs.',
+        after: 'The hounds had come from the garrison\u2019s kennels. Gideon followed their tracks back toward the walls and came back very quiet.' },
+      { id: 'c8b2', name: 'The watch towers', foes: ['ironclad', 'ironclad', 'seer'], at: [40, 64], iron: 7, hp: 1.3,
+        intro: 'Ironclads on the towers: heavy Armor that turns most Blades. Longbow Shot and the Song go straight through it.',
+        after: 'Under the helmets they were farm folk from the valley. Simonus sang, and two of them remembered where they had left their ploughs.' },
+      { id: 'c8b3', name: 'New orders', type: 'forgery', goal: { need: { 2: 16, 4: 12, 6: 8 }, moves: 18 }, at: [57, 58], iron: 8,
+        intro: 'Pike reckons the garrison can be talked out of the barracks with the right piece of paper. A forgery: match the gems the orders need before the ink runs out.',
+        after: 'Half the barracks marched off to guard a bridge that did not exist. Pike considered it some of his finest work.' },
+      { id: 'c8b4', name: 'The gatehouse', foes: ['ironclad', 'mender', 'ironclad'], at: [86, 47], iron: 8, hp: 1.0, keepsake: 'seal',
+        intro: 'The gatehouse, with a mender behind its ironclads, putting them back together as fast as the company knocks them down.',
+        after: 'On the gatehouse table lay the garrison\u2019s seal. The Fox pocketed it before anyone could tell him not to.' },
+      { id: 'c8b5', name: 'Andanna', foes: ['andanna'], at: [45, 22], iron: 10, boss: true, hp: 1.0,
+        won: 'Andanna falls back through the eastern gate, and the garrison is left without orders.',
+        intro: 'Andanna, Dreid\u2019s officer, holds the last gate, with the garrison\u2019s hounds to hand. The light shines upon us today.',
+        after: '' },
+    ],
+  },
 ];
 export const CAMP_AT = [9, 45]; // the camp's place on the chapter 1 map
 CHAPTERS[0].camp = CAMP_AT;
@@ -355,6 +387,7 @@ export function heroStats(id, camp) {
     magic: (H.magic || 0) + (ch.magic || 0) + (ks.magic || 0),
     mana: (ch.mana || 0) + (ks.mana || 0),
     ward: ks.ward || 0,
+    delay: ks.delay || 0,
   };
 }
 

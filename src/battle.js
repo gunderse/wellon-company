@@ -2,7 +2,7 @@
 // against up to three foes. Every name, number and line here is Claude's draft for Eric to change.
 import { SIZE, EMBER, OAK, TIDE, LANTERN, SHADE, BLADE, CROWN, WITHER, COLOURS, newBoard, step, allMoves, swapCells, swapMatches, reshuffle, hasMove, lookahead, rng, removeCells, spreadWither, layWither, layLocks, layStone, witherCount, dealRow, nextRow } from './board.js';
 
-export const VERSION = '0.10.0';
+export const VERSION = '0.11.0';
 export const MANA_MAX = 16;
 // Once a third of the board is grey, every colour match gives half the mana.
 export const CHOKE = Math.ceil((SIZE * SIZE) / 3);
@@ -121,6 +121,23 @@ FOES.siegeseer = { id: 'siegeseer', name: 'The Auger Siege-Seer', short: 'Siege-
     { id: 'talon', name: 'Talon Sweep', every: 3, text: 'rakes the front hero', k: 2.6, heavy: true },
   ] };
 FOES.siegeseer.move = FOES.siegeseer.moves[0];
+// Chapter 8, the Narrows: Andanna's garrison [Novel, Bible]. The soldiers are Processed, so they can be freed;
+// Andanna is Dreid's officer and is not. Everything they do on the board is a draft.
+Object.assign(FOES, {
+  hound: { id: 'hound', name: 'Wither hound', short: 'Hound', pic: 'art/pt-hound.webp', life: 48, attack: 7, armor: 0, colour: SHADE,
+    move: { id: 'snap', name: 'Snap', every: 3, text: 'snaps at the hero at the back', k: 1.3, back: true } },
+  ironclad: { id: 'ironclad', name: 'Garrison ironclad', short: 'Ironclad', pic: 'art/pt-ironclad.webp', life: 65, attack: 7, armor: 3, colour: OAK, processed: true,
+    move: { id: 'bash', name: 'Shield Bash', every: 3, text: 'bashes the front hero', k: 1.8, heavy: true } },
+  mender: { id: 'mender', name: 'Garrison mender', short: 'Mender', pic: 'art/pt-mender.webp', life: 50, attack: 4, armor: 0, colour: TIDE, processed: true,
+    move: { id: 'mend', name: 'Mend', every: 3, text: 'mends every foe for 10 Life', heal: 10 } },
+  andanna: { id: 'andanna', name: 'Andanna, officer of the Narrows', short: 'Andanna', pic: 'art/pt-andanna.webp', life: 175, attack: 9, armor: 2, colour: SHADE, boss: true,
+    moves: [
+      { id: 'garrison', name: 'Loose the Hounds', every: 3, text: 'looses a hound', call: 'hound' },
+      { id: 'command', name: 'Command', every: 3, text: 'hurries the other foes', rally: true },
+      { id: 'narrows', name: 'Blade of the Narrows', every: 3, text: 'cuts the front hero', k: 2.1, heavy: true },
+    ] },
+});
+FOES.andanna.move = FOES.andanna.moves[0];
 FOES.oldstone.move = FOES.oldstone.moves[0];
 
 // Guests fight beside the company for a battle, acting on their own. Alance is a raven who grows to the size
@@ -149,10 +166,12 @@ export function newBattle({ seed = 1, fight = 0, party = PARTY, level = 'steady'
     return { ...H, life, max: life, attack: st.attack ?? H.attack, armor: (st.armor ?? H.armor) + militia, magic: st.magic ?? 0,
       mana: Math.min(MANA_MAX, st.mana || 0), ward: st.ward || 0, guard: 0, cover: 0 };
   });
+  // A keepsake can put every foe's first move off a turn (the garrison's seal).
+  const delay = Math.max(0, ...party.map((id) => (stats ? stats(id).delay || 0 : 0)));
   const foes = (F.foes || []).map((id, i) => {
     const d = FOES[id], life = Math.round(d.life * hp);
     // Moves start staggered so they don't all land on the same turn.
-    return { ...d, key: id + i, max: life, life, move: d.move, step: 0, left: d.move.every + i, sped: false, slips: 0 };
+    return { ...d, key: id + i, max: life, life, move: d.move, step: 0, left: d.move.every + i + delay, sped: false, slips: 0 };
   });
   const wither = { spread: F.spread ?? WITHER_PACE.spread, every: F.spreadEvery ?? WITHER_PACE.every, grow: F.grow || 0 };
   const board = newBoard(seed), setup = rng(seed ^ 0x51ed);
@@ -335,6 +354,8 @@ export function forecast(B, f) {
   if (m.escape) return { text: `Slips toward the window (${f.slips} of ${m.escape})${f.slips >= m.escape - 1 ? ', and this time he gets away' : ''}.${then}`, harm: 0 };
   if (m.stone) return { text: `Drops ${['', 'one', 'two', 'three', 'four', 'five'][m.stone] || m.stone} stones down one column. Stone can\u2019t move: a match beside it cracks it, a second breaks it.${then}`, harm: 0 };
   if (m.all) { const hs = B.heroes.filter(alive); const each = hs.map((h) => `${h.short} ${Math.max(1, Math.round(f.attack * m.k) - armorOf(h))}`); return { text: `Strikes every hero: ${each.join(', ')}.${then}`, harm: 0 }; }
+  if (m.heal) return { text: `Mends every foe for ${m.heal} Life.${then}`, harm: 0 };
+  if (m.rally) return { text: `Brings every other foe\u2019s move a turn nearer.${then}`, harm: 0 };
   if (m.spreadNow) return { text: `The Wither spreads ${m.spreadNow} times at once.${then}`, harm: 0 };
   if (m.call) return { text: `Calls another of the taken to the line, while fewer than three stand.${then}`, harm: 0 };
   if (m.lay) return { text: `Lays ${['', 'one', 'two', 'three', 'four', 'five', 'six'][m.lay] || m.lay} Wither tiles on the board.${then}`, harm: 0 };
@@ -362,6 +383,8 @@ export function foesAct(B) {
     if (m.lay) act.laid = layWither(B.board, m.lay, B.ai);
     if (m.stone) act.laid = layStone(B.board, m.stone, B.ai);
     if (m.spreadNow) act.laid = spreadWither(B.board, B.ai, m.spreadNow);
+    if (m.heal) { act.mended = []; for (const o of B.foes) if (alive(o) && o.life < o.max) { const was = o.life; o.life = Math.min(o.max, o.life + m.heal); act.mended.push({ foe: o.key, n: o.life - was }); } }
+    if (m.rally) { act.rallied = []; for (const o of B.foes) if (o !== f && alive(o) && o.left > 1) { o.left--; act.rallied.push(o.key); } }
     if (m.all) for (const h of B.heroes.filter(alive)) act.hits.push(harmHero(B, h, Math.max(1, Math.round(f.attack * m.k) - armorOf(h))));
     if (m.steal) { act.stole = Math.min(B.crowns, m.steal); B.crowns -= act.stole; }
     if (m.alarm) { act.alarm = true; B.over = 'lost'; B.lostWhy = 'alarm'; }
@@ -438,7 +461,7 @@ export function scoreMove(B, mv, who = B.turn) {
   return { score, harm, extra };
 }
 
-const FOE_SKILL = { siegeseer: 0.8, rockgolem: 0.85, oldstone: 0.85, captain: 0.8, farmhand: 0.55, dockhand: 0.55, skirmisher: 0.75, seer: 0.7, golem: 0.85, guard: 0.6, watchman: 0.7, breck: 0.8, warcaller: 0.8, greatauger: 0.8 };
+const FOE_SKILL = { hound: 0.7, ironclad: 0.75, mender: 0.6, andanna: 0.85, siegeseer: 0.8, rockgolem: 0.85, oldstone: 0.85, captain: 0.8, farmhand: 0.55, dockhand: 0.55, skirmisher: 0.75, seer: 0.7, golem: 0.85, guard: 0.6, watchman: 0.7, breck: 0.8, warcaller: 0.8, greatauger: 0.8 };
 export function chooseMove(B, who = B.turn, skill = null) {
   const moves = allMoves(B.board.grid);
   if (!moves.length) return null;

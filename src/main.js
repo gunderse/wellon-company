@@ -371,7 +371,7 @@ function burst(r, c, t, n = 9) {
 }
 
 // ---------- the cards ----------
-const MOVE_ICON = { grasp: '\u270b', dive: '\u2193', ash: '\u2601', fist: '\u270a', talon: '\u2694', ashstorm: '\u2601', muster: '\u2691', cleave: '\u2694', rockfall: '\u25bc', quake: '\u2248', greytide: '\u2601' };
+const MOVE_ICON = { grasp: '\u270b', dive: '\u2193', ash: '\u2601', fist: '\u270a', talon: '\u2694', ashstorm: '\u2601', muster: '\u2691', cleave: '\u2694', rockfall: '\u25bc', quake: '\u2248', greytide: '\u2601', snap: '\u2193', bash: '\u270a', mend: '\u271a', garrison: '\u2691', command: '\u00bb', narrows: '\u2694' };
 const heroEl = (id) => document.querySelector(`.hcard[data-id="${id}"]`);
 const foeEl = (key) => document.querySelector(`.fcard[data-key="${key}"]`);
 
@@ -892,6 +892,8 @@ async function showFoeActs({ acts, spread, shuffled, healed = [], guestAct = nul
     if (act.stole) { popText($('crowns'), `\u2212${act.stole} Crowns`, 'slow'); sfx.coin(); }
     if (act.slip) popText(el, `Slipping away: ${act.slip} of ${f.move.escape || f.moves.find((m) => m.escape).escape}`, 'soon');
     if (act.alarm) banner('The alarm!');
+    for (const m of act.mended || []) { popText(foeEl(m.foe), '+' + m.n, 'heal'); bloom('fx-heal', foeEl(m.foe), { size: 1.2, ms: 700, rise: 14 }); }
+    for (const k of act.rallied || []) popText(foeEl(k), 'Sooner!', 'soon');
     if (act.called) { buildCards(); refresh(); const ne = foeEl(act.called); if (ne) { ne.animate([{ transform: 'translateY(-30px) scale(0.6)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 420 / speed, easing: 'ease-out' }); popText(ne, 'Called to the line', 'soon'); } }
     for (const c of act.laid) { flashes.push({ r: c.r, c: c.c, col: '#b9b4aa', t0: now }); burst(c.r, c.c, WITHER, 6); const v = visOf(c.id, c.r, c.c); v.s = 0.4; tween(v, { s: 1 }, 300, ease.back); }
     if (act.laid.length) sfx.blast();

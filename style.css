@@ -628,3 +628,10 @@ body:not(.land) #heroes:has(.gcard) .hcard .name { font-size: 12.5px; letter-spa
 .starsrow .srow { display: flex; gap: 2px; }
 .starsrow .srow img { width: 30px; height: 30px; }
 .starsrow b { font-size: 13px; }
+/* Short phones: a boss with three moves and a long tale line must still fit the intro without scrolling. */
+@media (max-height: 700px) and (orientation: portrait) {
+  .dlg.intro .foeline .bigpic { width: 58px; height: 58px; }
+  .dlg.intro .foeline .fi { font-size: 11px; line-height: 1.25; gap: 2px; }
+  .dlg.intro .said { font-size: 14px; }
+  .dlg.intro .said img { width: 34px; height: 34px; }
+}
