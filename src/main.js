@@ -1670,7 +1670,8 @@ async function exportSave() {
   $('iomsg').textContent = 'Progress exported as ' + name + '.';
 }
 
-function describe(d) { const w = C.CHAPTERS[0].battles.filter((b) => d.camp && d.camp.won[b.id]).length; return `chapter 1, ${w} of ${C.CHAPTERS[0].battles.length} battles won, ${d.crowns} Crowns, ${d.camp ? d.camp.iron : 0} Iron, ${d.camp ? d.camp.joined.length : 2} heroes`; }
+// What a save holds, in a line: the chapter reached and battles won in all, so two saves can be compared.
+function describe(d) { const c = d.camp || C.blankCamp(); const all = C.CHAPTERS.flatMap((x) => x.battles); const w = all.filter((b) => c.won[b.id]).length; const ch = C.currentChapter(c); return `chapter ${C.CHAPTERS.indexOf(ch) + 1}, ${w} of ${all.length} battles won, ${d.crowns} Crowns, ${c.iron} Iron, ${c.joined.length} heroes`; }
 function confirmImport(r, back) {
   const when = r.savedAt ? new Date(r.savedAt).toLocaleString() : 'an unknown time';
   dialog(`
