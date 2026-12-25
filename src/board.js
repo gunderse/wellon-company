@@ -368,6 +368,12 @@ export function layLocks(b, n, rand = b.rand) {
   return out;
 }
 // Lay n Wither tiles on ordinary gems, chosen at random.
+// Vile's Column Sword: Wither down one column, from the top (chapter 9, the plan's draft).
+export function layColumn(b, n, rand = Math.random) {
+  const c = Math.floor(rand() * SIZE), out = [];
+  for (let r = 0; r < SIZE && out.length < n; r++) { const g = b.grid[r][c]; if (g.t === WITHER || g.spark || g.lock) continue; g.t = WITHER; out.push({ r, c, id: g.id }); }
+  return out;
+}
 export function layWither(b, n, rand = b.rand) {
   const opts = [];
   for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) { const g = b.grid[r][c]; if (g.t !== WITHER && !g.spark && !g.lock) opts.push([r, c]); }

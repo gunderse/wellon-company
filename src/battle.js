@@ -1,8 +1,8 @@
 // The Company of the Oak: a battle's rules, apart from drawing. Milestone 2: a party of four heroes
 // against up to three foes. Every name, number and line here is Claude's draft for Eric to change.
-import { SIZE, EMBER, OAK, TIDE, LANTERN, SHADE, BLADE, CROWN, WITHER, COLOURS, newBoard, step, allMoves, swapCells, swapMatches, reshuffle, hasMove, lookahead, rng, removeCells, spreadWither, layWither, layLocks, layStone, witherCount, dealRow, nextRow } from './board.js';
+import { SIZE, EMBER, OAK, TIDE, LANTERN, SHADE, BLADE, CROWN, WITHER, COLOURS, newBoard, step, allMoves, swapCells, swapMatches, reshuffle, hasMove, lookahead, rng, removeCells, spreadWither, layWither, layLocks, layStone, layColumn, witherCount, dealRow, nextRow } from './board.js';
 
-export const VERSION = '0.11.1';
+export const VERSION = '0.12.0';
 export const MANA_MAX = 16;
 // Once a third of the board is grey, every colour match gives half the mana.
 export const CHOKE = Math.ceil((SIZE * SIZE) / 3);
@@ -36,12 +36,12 @@ export const HEROES = {
 HEROES.simonus = { id: 'simonus', role: 'A bard with no past he remembers', name: 'Simonus', short: 'Simonus', pic: 'art/pt-simonus.webp', life: 72, attack: 5, armor: 0, colours: [OAK, TIDE],
   abilities: [
     { id: 'song', name: 'The Song That Remembers', cost: 14, target: 'foe', memory: true, icon: 'art/ab-song.webp', text: 'Heals every hero for 16. Your target, if it\u2019s one of the taken at half Life or less (a quarter, for a captain), remembers who it was and is freed.' },
-    { id: 'tune', name: 'Campfire Tune', cost: 7, quick: true, icon: 'art/fx-heal.webp', text: 'For the next three foe turns, every hero is healed for 5 after the foes move. Your turn goes on.' },
+    { id: 'tune', name: 'Campfire Tune', cost: 7, quick: true, icon: 'art/ab-tune.webp', text: 'For the next three foe turns, every hero is healed for 5 after the foes move. Your turn goes on.' },
   ] };
 // Chapter 7's warden (canon: Eryss, twelfth warden of Greyveil, reads the stars; free to travel, Eric).
 HEROES.eryss = { id: 'eryss', role: 'Twelfth Warden of Greyveil', name: 'Eryss', short: 'Eryss', pic: 'art/pt-eryss.webp', life: 68, attack: 5, armor: 0, colours: [LANTERN, SHADE],
   abilities: [
-    { id: 'stars', name: 'Read the Stars', cost: 6, quick: true, target: 'stars', icon: 'art/gem-lantern.webp', text: 'See another row beside the one about to fall, and choose which of the two falls next. Your turn goes on.' },
+    { id: 'stars', name: 'Read the Stars', cost: 6, quick: true, target: 'stars', icon: 'art/ab-stars.webp', text: 'See another row beside the one about to fall, and choose which of the two falls next. Your turn goes on.' },
     { id: 'ward', name: 'The Ward', cost: 10, icon: 'art/ab-ward.webp', text: 'For the next foe turn, every blow on the company is turned aside.' },
   ] };
 // What the Song costs Simonus each time, out of MEMORY_MAX. It doesn't come back.
@@ -105,7 +105,7 @@ Object.assign(FOES, {
       { id: 'rockfall', name: 'Rockfall', every: 4, text: 'drops three stones down one column', stone: 3 },
       { id: 'fist', name: 'Stone Fist', every: 4, text: 'crushes the front hero', k: 2.6, heavy: true },
     ] },
-  oldstone: { id: 'oldstone', name: 'The Old Stone of the Deep Seam', short: 'Old Stone', pic: 'art/pt-golem.webp', life: 280, attack: 9, armor: 3, colour: TIDE, boss: true,
+  oldstone: { id: 'oldstone', name: 'The Old Stone of the Deep Seam', short: 'Old Stone', pic: 'art/pt-oldstone.webp', life: 280, attack: 9, armor: 3, colour: TIDE, boss: true,
     moves: [
       { id: 'rockfall', name: 'Rockfall', every: 3, text: 'drops four stones down one column', stone: 4 },
       { id: 'quake', name: 'Quake', every: 3, text: 'shakes the whole company', k: 1.0, all: true },
@@ -114,7 +114,7 @@ Object.assign(FOES, {
 });
 FOES.rockgolem.move = FOES.rockgolem.moves[0];
 // Chapter 7's boss: an old Auger seer who leads the siege of Greyveil. A draft.
-FOES.siegeseer = { id: 'siegeseer', name: 'The Auger Siege-Seer', short: 'Siege-Seer', pic: 'art/pt-warcaller.webp', life: 280, attack: 10, armor: 1, colour: LANTERN, boss: true,
+FOES.siegeseer = { id: 'siegeseer', name: 'The Auger Siege-Seer', short: 'Siege-Seer', pic: 'art/pt-siegeseer.webp', life: 280, attack: 10, armor: 1, colour: LANTERN, boss: true,
   moves: [
     { id: 'ashstorm', name: 'Ash Storm', every: 3, text: 'lays five Wither tiles', lay: 5 },
     { id: 'greytide', name: 'Grey Tide', every: 4, text: 'makes the Wither spread three times at once', spreadNow: 3 },
@@ -138,6 +138,26 @@ Object.assign(FOES, {
     ] },
 });
 FOES.andanna.move = FOES.andanna.moves[0];
+// Chapter 9, the Wither front [Novel, Bible: Dreid and Vile; the plan: Dreid's cloak turns Blades, Tide cracks
+// Vile's hydrium]. Vile is driven off, not killed (Eric, 25 Dec). How they fight is the plan's draft.
+Object.assign(FOES, {
+  dreid: { id: 'dreid', name: 'Dreid', short: 'Dreid', pic: 'art/pt-dreid.webp', life: 150, attack: 7, armor: 1, colour: LANTERN, boss: true, veil: true,
+    moves: [
+      { id: 'goldfire', name: 'Golden Fire', every: 3, text: 'burns every hero', k: 0.9, all: true },
+      { id: 'bloom', name: 'Wither Bloom', every: 3, text: 'lays five Wither tiles', lay: 5 },
+      { id: 'summon', name: 'Call the Taken', every: 3, text: 'calls one of the taken to the line', call: 'farmhand', callMax: 2 },
+    ] },
+  vile: { id: 'vile', name: 'Vile', short: 'Vile', pic: 'art/pt-vile.webp', life: 400, attack: 12, armor: 8, colour: TIDE, boss: true, hydrium: true, drivenOff: true,
+    moves: [
+      { id: 'column', name: 'Column Sword', every: 3, text: 'brings the great sword down on the front hero and a column of the board', k: 2.2, heavy: true, column: 6 },
+      { id: 'tread', name: 'Tread', every: 3, text: 'shakes every hero off their feet', k: 0.8, all: true },
+      { id: 'hydrium', name: 'Hydrium Plates', every: 3, text: 'mends two points of its armor', mendArmor: 2 },
+    ] },
+});
+FOES.dreid.move = FOES.dreid.moves[0]; FOES.vile.move = FOES.vile.moves[0];
+// Vile's armor of hydrium: every three Tide gems matched cracks a point of it. Dreid's cloak turns every
+// Blade until six Lantern gems are matched, which tears it for two foe turns.
+export const CRACK_PER = 3, TEAR_AT = 5, TORN_FOR = 3;
 FOES.oldstone.move = FOES.oldstone.moves[0];
 
 // Guests fight beside the company for a battle, acting on their own. Alance is a raven who grows to the size
@@ -247,9 +267,24 @@ export function applyStep(B, st) {
       }
       for (const [hero, add] of Object.entries(got)) out.mana.push({ hero, k, n: add });
     }
+    for (const f of B.foes) {
+      if (!alive(f)) continue;
+      if (f.hydrium && st.counts[TIDE]) {
+        f.crack = (f.crack || 0) + st.counts[TIDE];
+        while (f.crack >= CRACK_PER && f.armor > 0) { f.armor--; f.crack -= CRACK_PER; out.cracked = { foe: f.key, armor: f.armor }; }
+        if (f.armor <= 0) f.crack = 0;
+      }
+      if (f.veil && !f.torn && st.counts[LANTERN]) {
+        f.tear = (f.tear || 0) + st.counts[LANTERN];
+        if (f.tear >= TEAR_AT) { f.torn = TORN_FOR; f.tear = 0; out.torn = f.key; }
+      }
+    }
     const me = front(B.heroes), them = front(B.foes);
-    if (me && them) {
-      for (const s of st.strikes) out.hits.push({ foe: them.key, harm: hurt(B, them, Math.max(1, strikeHarm(me.attack, s) - them.armor), 'blade'), heavy: s.longest >= 5 });
+    if (me && them && them.veil && !them.torn && (st.strikes.length || st.grazes)) out.hits.push({ foe: them.key, harm: 0, veiled: true });
+    else if (me && them) {
+      // Through a torn cloak the Blades bite deeper: half as much again.
+      const open = them.veil && them.torn ? 1.5 : 1;
+      for (const s of st.strikes) out.hits.push({ foe: them.key, harm: hurt(B, them, Math.max(1, Math.round(strikeHarm(me.attack, s) * open) - them.armor), 'blade'), heavy: s.longest >= 5 || open > 1 });
       if (st.grazes) out.hits.push({ foe: them.key, harm: hurt(B, them, Math.max(1, st.grazes * grazeHarm(me.attack) - them.armor), 'blade'), graze: true });
     }
     out.coin = st.counts[CROWN];
@@ -357,7 +392,8 @@ export function forecast(B, f) {
   if (m.heal) return { text: `Mends every foe for ${m.heal} Life.${then}`, harm: 0 };
   if (m.rally) return { text: `Brings every other foe\u2019s move a turn nearer.${then}`, harm: 0 };
   if (m.spreadNow) return { text: `The Wither spreads ${m.spreadNow} times at once.${then}`, harm: 0 };
-  if (m.call) return { text: `Calls another of the taken to the line, while fewer than three stand.${then}`, harm: 0 };
+  if (m.call) return { text: `Calls ${FOES[m.call].processed ? 'another of the taken' : 'another ' + FOES[m.call].short.toLowerCase()} to the line, while fewer than ${m.callMax === 2 ? "two" : "three"} stand.${then}`, harm: 0 };
+  if (m.mendArmor) return { text: `Mends ${m.mendArmor} points of its armor, back up to ${FOES[f.id].armor} at most (now ${f.armor}).${then}`, harm: 0 };
   if (m.lay) return { text: `Lays ${['', 'one', 'two', 'three', 'four', 'five', 'six'][m.lay] || m.lay} Wither tiles on the board.${then}`, harm: 0 };
   const h = struckHero(B, !!m.back);
   if (!h) return { text: m.text + '.' + then, harm: 0 };
@@ -365,7 +401,7 @@ export function forecast(B, f) {
   const who = m.back ? 'the hero at the back' : 'the front hero';
   if (m.steal) return { text: `Takes up to ${m.steal} of this battle\u2019s Crowns and strikes ${who}, now ${h.short}, for ${harm} harm.${then}`, harm, hero: h.id };
   const ward = B.wardTurns > 0 ? ' The Ward will turn it aside.' : h.ward > 0 ? ` ${h.short}\u2019s keepsake will turn it aside.` : '';
-  return { text: `Strikes ${who}, now ${h.short}, for ${harm} harm.${ward}${then}`, harm: B.wardTurns > 0 || h.ward > 0 ? 0 : harm, hero: h.id };
+  return { text: `Strikes ${who}, now ${h.short}, for ${harm} harm${m.column ? `, and brings the Wither down a column of the board` : ''}.${ward}${then}`, harm: B.wardTurns > 0 || h.ward > 0 ? 0 : harm, hero: h.id };
 }
 
 // ---------- the foes' turn, after their swap ----------
@@ -374,6 +410,7 @@ export function foesAct(B) {
   const acts = [];
   for (const f of B.foes) {
     if (!alive(f) || B.over) { f.sped = false; continue; }
+    if (f.torn > 0) f.torn--;
     f.left -= f.sped ? 2 : 1;
     f.sped = false;
     if (f.left > 0) continue;
@@ -383,17 +420,22 @@ export function foesAct(B) {
     if (m.lay) act.laid = layWither(B.board, m.lay, B.ai);
     if (m.stone) act.laid = layStone(B.board, m.stone, B.ai);
     if (m.spreadNow) act.laid = spreadWither(B.board, B.ai, m.spreadNow);
+    if (m.column) act.laid = layColumn(B.board, m.column, B.ai);
+    if (m.mendArmor) { const was = f.armor; f.armor = Math.min(FOES[f.id].armor, f.armor + m.mendArmor); act.armored = f.armor - was; }
     if (m.heal) { act.mended = []; for (const o of B.foes) if (alive(o) && o.life < o.max) { const was = o.life; o.life = Math.min(o.max, o.life + m.heal); act.mended.push({ foe: o.key, n: o.life - was }); } }
     if (m.rally) { act.rallied = []; for (const o of B.foes) if (o !== f && alive(o) && o.left > 1) { o.left--; act.rallied.push(o.key); } }
     if (m.all) for (const h of B.heroes.filter(alive)) act.hits.push(harmHero(B, h, Math.max(1, Math.round(f.attack * m.k) - armorOf(h))));
     if (m.steal) { act.stole = Math.min(B.crowns, m.steal); B.crowns -= act.stole; }
     if (m.alarm) { act.alarm = true; B.over = 'lost'; B.lostWhy = 'alarm'; }
-    if (m.call && B.foes.filter(alive).length < 3) {
+    if (m.call && B.foes.filter(alive).length < (m.callMax || 3)) {
       // The newly called are weaker than the first wave, and slower to act.
       const d = FOES[m.call], life = Math.round(d.life * 0.75 * ({ gentle: 0.85, steady: 1, hard: 1.2 }[B.level] || 1) * (B.battle.hp || 1));
       B.called++;
       const nf = { ...d, key: m.call + 'c' + B.called, max: life, life, move: d.move, step: 0, left: d.move.every + 1, sped: false, slips: 0 };
-      B.foes.push(nf); act.called = nf.key;
+      // The newcomer takes a fallen foe's place, so the line never grows past three cards.
+      const gone = B.foes.findIndex((o) => o.life <= 0 && !o.freed);
+      if (gone >= 0) B.foes[gone] = nf; else B.foes.push(nf);
+      act.called = nf.key;
     }
     if (m.escape) { f.slips++; act.slip = f.slips; if (f.slips >= m.escape) { B.over = 'lost'; B.lostWhy = 'escaped'; } }
     // A foe with more than one move goes on to the next, and shows it.
@@ -451,17 +493,21 @@ export function scoreMove(B, mv, who = B.turn) {
       score += st.counts[WITHER] * 1.2 + st.counts[CROWN] * 0.3;
       if (B.goal) for (const k of Object.keys(B.goal.need)) score += Math.min(st.counts[k], Math.max(0, B.goal.need[k] - B.goal.got[k])) * 3;
       if (B.heist) score += (st.locks || 0) * 12;
+      const fr = front(B.foes);
+      if (fr && fr.veil && !fr.torn) score += st.counts[LANTERN] * 1.5;
+      for (const f of B.foes) if (alive(f) && f.hydrium && f.armor > 0) score += st.counts[TIDE] * 1.2;
     } else {
       for (const f of B.foes) if (alive(f) && st.counts[f.colour] >= 3) score += 3;
     }
     score += st.sparks.length * 4;
   }
+  if (who === 'hero' && them && them.veil && !them.torn) harm = 0; // the cloak turns Blades
   score += harm * 1.6 + (extra ? 9 : 0);
   if (them && harm >= them.life) score += 40;
   return { score, harm, extra };
 }
 
-const FOE_SKILL = { hound: 0.7, ironclad: 0.75, mender: 0.6, andanna: 0.85, siegeseer: 0.8, rockgolem: 0.85, oldstone: 0.85, captain: 0.8, farmhand: 0.55, dockhand: 0.55, skirmisher: 0.75, seer: 0.7, golem: 0.85, guard: 0.6, watchman: 0.7, breck: 0.8, warcaller: 0.8, greatauger: 0.8 };
+const FOE_SKILL = { dreid: 0.85, vile: 0.85, hound: 0.7, ironclad: 0.75, mender: 0.6, andanna: 0.85, siegeseer: 0.8, rockgolem: 0.85, oldstone: 0.85, captain: 0.8, farmhand: 0.55, dockhand: 0.55, skirmisher: 0.75, seer: 0.7, golem: 0.85, guard: 0.6, watchman: 0.7, breck: 0.8, warcaller: 0.8, greatauger: 0.8 };
 export function chooseMove(B, who = B.turn, skill = null) {
   const moves = allMoves(B.board.grid);
   if (!moves.length) return null;

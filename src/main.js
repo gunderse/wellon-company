@@ -216,9 +216,21 @@ function frame(t) {
 }
 // A golem's stone: a dark boulder, cracked once it has been hit.
 const stoneCache = {};
+// Eric's painted boulders (art kit Prompt 13); the drawn stone below stands in until they load.
+const STONE_ART = [new Image(), new Image()]; for (const a of STONE_ART) a.onload = () => { for (const k in stoneCache) delete stoneCache[k]; }; STONE_ART[0].src = 'art/tile-stone.webp'; STONE_ART[1].src = 'art/tile-stone-cracked.webp';
 function stoneSprite(px, cracked) {
   const key = px + (cracked ? 'c' : '');
   if (stoneCache[key]) return stoneCache[key];
+  const art = STONE_ART[cracked ? 1 : 0];
+  if (art.complete && art.naturalWidth) {
+    const cv = document.createElement('canvas'); cv.width = cv.height = px;
+    const g = cv.getContext('2d'); const k = (px * 0.9) / Math.max(art.naturalWidth, art.naturalHeight);
+    const w = art.naturalWidth * k, h = art.naturalHeight * k;
+    g.shadowColor = 'rgba(0,0,0,0.5)'; g.shadowBlur = px * 0.06; g.shadowOffsetY = px * 0.04;
+    g.drawImage(art, (px - w) / 2, (px - h) / 2, w, h);
+    if (cracked) { g.shadowColor = 'transparent'; g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(255,190,110,0.10)'; g.fillRect(0, 0, px, px); }
+    return (stoneCache[key] = cv);
+  }
   const cv = document.createElement('canvas'); cv.width = cv.height = px;
   const g = cv.getContext('2d'); g.scale(px / 100, px / 100); g.translate(50, 50);
   const pts = [[-40, 8], [-34, -22], [-12, -40], [16, -38], [38, -18], [42, 10], [28, 36], [0, 42], [-26, 36]];
@@ -371,7 +383,7 @@ function burst(r, c, t, n = 9) {
 }
 
 // ---------- the cards ----------
-const MOVE_ICON = { grasp: '\u270b', dive: '\u2193', ash: '\u2601', fist: '\u270a', talon: '\u2694', ashstorm: '\u2601', muster: '\u2691', cleave: '\u2694', rockfall: '\u25bc', quake: '\u2248', greytide: '\u2601', snap: '\u2193', bash: '\u270a', mend: '\u271a', garrison: '\u2691', command: '\u00bb', narrows: '\u2694' };
+const MOVE_ICON = { grasp: '\u270b', dive: '\u2193', ash: '\u2601', fist: '\u270a', talon: '\u2694', ashstorm: '\u2601', muster: '\u2691', cleave: '\u2694', rockfall: '\u25bc', quake: '\u2248', greytide: '\u2601', snap: '\u2193', bash: '\u270a', mend: '\u271a', garrison: '\u2691', command: '\u00bb', narrows: '\u2694', goldfire: '\u2600', bloom: '\u2740', summon: '\u2691', column: '\u2759', tread: '\u2248', hydrium: '\u26e8' };
 const heroEl = (id) => document.querySelector(`.hcard[data-id="${id}"]`);
 const foeEl = (key) => document.querySelector(`.fcard[data-key="${key}"]`);
 
@@ -386,6 +398,7 @@ function ticks(h) {
 }
 function buildCards() {
   document.body.dataset.kind = B.type;
+  document.body.dataset.nfoes = B.goal ? 0 : B.foes.length;
   $('foes').innerHTML = B.goal ? `<div class="goalcard"><span class="ghead">The forgery needs</span><div class="gtiles">${goalTiles(B.goal.need, B.goal.got)}</div><span class="gmoves"><b id="gleft">${B.goal.left}</b> moves left</span></div>` : B.foes.map((f, i) => `
     <button class="fcard" data-key="${f.key}" data-i="${i}" aria-label="${f.name}">
       <span class="tmark" aria-hidden="true"></span>
@@ -401,6 +414,8 @@ function buildCards() {
       <span class="name">${h.short}</span>${h.id === 'simonus' ? '<span class="memo" title="Memory"><i></i></span>' : ''}
       <span class="life"><span class="trail"></span><span class="fill"></span><span class="lifenum"></span></span>
       <span class="foot"><span class="cols">${h.colours.map((k) => `<img src="${gemIcon(k)}" alt="">`).join('')}</span><span class="atk" title="Attack"><img src="${gemIcon(BLADE)}" alt="Attack"><b></b></span></span>
+      <span class="more"><span class="role">${h.role || ''}</span><span class="hst"><span>Armor <b class="har"></b></span><span>Mana <b class="hmn"></b></span></span>
+        <span class="habl">${h.abilities.map((a) => `<span class="ha" data-a="${a.id}"><img src="${a.icon}" alt=""><span class="han">${a.name}</span><b>${a.cost}</b></span>`).join('')}</span></span>
     </button>`).join('') + (B.guest ? `<div class="gcard" id="guest" title="${B.guest.name} ${B.guest.text}"><span class="ring"><img class="pic" src="${B.guest.pic}" alt=""></span><b>${B.guest.name}</b><span class="gleft"></span></div>` : '');
   document.querySelectorAll('.fcard').forEach((el) => el.addEventListener('click', () => {
     unlock(); if (!B || B.over) return;
@@ -425,14 +440,18 @@ function refresh() {
     el.querySelector('.fill').style.width = pct + '%';
     el.querySelector('.trail').style.width = pct + '%';
     el.querySelector('.lifenum').textContent = `${f.life}`;
-    el.querySelector('.mt').textContent = f.life > 0 ? `${f.move.name} in ${Math.max(1, f.left)}` : f.freed ? 'Freed' : '';
+    el.querySelector('.mt').innerHTML = f.life > 0 ? `<span class="mn">${f.move.name} </span>in ${Math.max(1, f.left)}` : f.freed ? 'Freed' : '';
     el.classList.toggle('freed', !!f.freed);
+    if (f.drivenOff && f.life <= 0 && !el.dataset.off) { el.dataset.off = '1'; popText(el, 'Driven off!', 'freed'); }
     if (f.freed && !el.dataset.fr) { el.dataset.fr = '1'; popText(el, 'Freed!', 'freed'); bloom('fx-ward', el, { size: 1.5, ms: 900, rise: 16 }); sfx.spark(); }
     el.querySelector('.mi').textContent = MOVE_ICON[f.move.id] || '!';
     el.classList.toggle('soon', f.life > 0 && f.left <= 1);
     el.classList.toggle('down', f.life <= 0);
     el.classList.toggle('target', !!(picking && picking.foe) && f.life > 0);
     el.classList.toggle('front', f === Bt.front(B.foes));
+    // Dreid's cloak and Vile's hydrium show on the card: what stands between the Blades and them.
+    el.classList.toggle('veiled', !!f.veil && !f.torn && f.life > 0);
+    el.dataset.shield = f.veil && f.life > 0 ? (f.torn ? `Torn ${f.torn}` : `Cloak ${f.tear || 0}/${Bt.TEAR_AT}`) : f.hydrium && f.life > 0 ? `Armor ${f.armor}` : '';
   });
   const struck = B.turn !== 'over' ? Bt.struckHero(B) : null;
   B.heroes.forEach((h) => {
@@ -449,6 +468,8 @@ function refresh() {
     // Each hero's Attack; the hero in front is the one whose Attack the Blades use.
     el.classList.toggle('lead', h === Bt.front(B.heroes));
     el.querySelector('.atk b').textContent = h.attack;
+    el.querySelector('.har').textContent = h.armor; el.querySelector('.hmn').textContent = `${h.mana} of ${Bt.MANA_MAX}`;
+    el.querySelectorAll('.ha').forEach((x) => { const ab = h.abilities.find((q) => q.id === x.dataset.a); x.classList.toggle('on', !!ab && h.life > 0 && h.mana >= ab.cost); });
     el.querySelector('.lifenum').textContent = h.life;
     if (h.id === 'simonus') el.querySelector('.memo i').style.width = `${(100 * B.memory) / Bt.MEMORY_MAX}%`;
     el.querySelector('.badges').innerHTML = (h.guard > 0 ? `<i class="bd guard" title="Holding the line">\u26e8${h.guard}</i>` : '') + (h.cover > 0 ? `<i class="bd cover" title="In cover">\u2618${h.cover}</i>` : '') + (h.id === 'simonus' && B.tune > 0 ? `<i class="bd tune" title="Campfire Tune">\u266b${B.tune}</i>` : '') + (B.wardTurns > 0 && h.life > 0 ? '<i class="bd guard" title="The Ward">\u25c8</i>' : '');
@@ -708,6 +729,7 @@ function showHits(hits) {
   for (const h of hits) {
     const el = h.foe ? foeEl(h.foe) : heroEl(h.hero);
     if (h.warded) { sfx.nope(); popText(el, 'Turned aside', 'slow'); continue; }
+    if (h.veiled) { sfx.nope(); popText(el, 'The cloak turns it', 'slow'); bloom('fx-ward', el, { size: 1.2, ms: 600, rise: 8 }); continue; }
     if (h.hero) { const H = B.heroes.find((x) => x.id === h.hero); if (H && H.life <= 0 && !H.saidDown) { H.saidDown = true; bark(H.id, 'down', true); } }
     sfx.hit(h.heavy);
     popText(el, (h.heavy ? 'Heavy blow! ' : '') + '\u2212' + h.harm, h.heavy ? 'heavy' : '');
@@ -821,6 +843,8 @@ async function animStep(st, res, chain) {
   for (const k of res.sped) { const f = B.foes.find((x) => x.key === k); (st.cleared.filter((x) => f && x.t === f.colour)).slice(0, 3).forEach((x, i) => gemFly(x.r, x.c, x.t, foeEl(k), i * 45)); setTimeout(() => popText(foeEl(k), 'Sooner!', 'soon'), 320 / speed); }
   await wait(240);
   if (res.hits.length) await bladeFx(res.hits, B.turn === 'foe');
+  if (res.torn) { const el = foeEl(res.torn); popText(el, 'Cloak torn!', 'heavy'); bloom('fx-sparks', el, { size: 1.6, ms: 800, rise: 10 }); sfx.spark(); }
+  if (res.cracked) { const el = foeEl(res.cracked.foe); popText(el, `Cracked! Armor ${res.cracked.armor}`, 'heavy'); bloom('fx-chips', el, { size: 1.4, ms: 700, rise: 10 }); sfx.hit(true); }
   showHits(res.hits);
   refresh();
   await fall(st.falls, st.spawns);
@@ -894,7 +918,8 @@ async function showFoeActs({ acts, spread, shuffled, healed = [], guestAct = nul
     if (act.alarm) banner('The alarm!');
     for (const m of act.mended || []) { popText(foeEl(m.foe), '+' + m.n, 'heal'); bloom('fx-heal', foeEl(m.foe), { size: 1.2, ms: 700, rise: 14 }); }
     for (const k of act.rallied || []) popText(foeEl(k), 'Sooner!', 'soon');
-    if (act.called) { buildCards(); refresh(); const ne = foeEl(act.called); if (ne) { ne.animate([{ transform: 'translateY(-30px) scale(0.6)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 420 / speed, easing: 'ease-out' }); popText(ne, 'Called to the line', 'soon'); } }
+    if (act.armored) popText(foeEl(act.foe), `Armor +${act.armored}`, 'slow');
+    if (act.called) { buildCards(); refresh(); layout(); const ne = foeEl(act.called); if (ne) { ne.animate([{ transform: 'translateY(-30px) scale(0.6)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 420 / speed, easing: 'ease-out' }); popText(ne, 'Called to the line', 'soon'); } }
     for (const c of act.laid) { flashes.push({ r: c.r, c: c.c, col: '#b9b4aa', t0: now }); burst(c.r, c.c, WITHER, 6); const v = visOf(c.id, c.r, c.c); v.s = 0.4; tween(v, { s: 1 }, 300, ease.back); }
     if (act.laid.length) sfx.blast();
     refresh();
@@ -1307,13 +1332,11 @@ function statDiff(a, b) {
 // ---------- the camp: each hero's sheet, and Erwin's forge ----------
 // Eric's painted gear (art kit sheets coo-02 and coo-06).
 // Simonus has no painted gear yet (art prompt 11): his figure stands in.
-const WEAPON_ICON = { erwin: 'art/wp-erwin.webp', gideon: 'art/wp-gideon.webp', pike: 'art/wp-pike.webp', fox: 'art/wp-fox.webp', simonus: 'art/fg-simonus.webp', eryss: 'art/fg-eryss.webp' };
-const armorIcon = (id, t) => (id === 'simonus' || id === 'eryss' ? `art/fg-${id}.webp` : `art/ar-${id}-${Math.min(2, t)}.webp`);
+const WEAPON_ICON = { erwin: 'art/wp-erwin.webp', gideon: 'art/wp-gideon.webp', pike: 'art/wp-pike.webp', fox: 'art/wp-fox.webp', simonus: 'art/wp-simonus.webp', eryss: 'art/wp-eryss.webp' };
+const armorIcon = (id, t) => `art/ar-${id}-${Math.min(2, t)}.webp`;
 const ARMOR_ICON = new Proxy({}, { get: (_, id) => armorIcon(id, camp().gear[id] ? camp().gear[id].armor : 0) });
 function charmIcon(id) { return `art/ch-${id}.webp`; }
-// Keepsakes from chapter 5 on have no painted icon yet (art kit Prompt 13); these stand in until they do.
-const KS_STANDIN = { teatin: 'art/gem-oak.webp', lamp: 'art/gem-lantern.webp', wardchip: 'art/fx-ward.webp', seal: 'art/ic-lock.webp' };
-function keepsakeIcon(id) { return KS_STANDIN[id] || `art/ks-${id}.webp`; }
+function keepsakeIcon(id) { return `art/ks-${id}.webp`; }
 const coin = (c) => `<img src="${gemIcon(6)}" alt="Crowns">${c.crowns}<img src="art/ic-iron.webp" alt="Iron">${c.iron}`;
 function gearLine(slot, id, t) {
   if (slot === 'weapon') return t ? `+${C.WEAPON_ATTACK[t]} Attack` : 'Their own';
