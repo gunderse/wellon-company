@@ -2,7 +2,7 @@
 // against up to three foes. Every name, number and line here is Claude's draft for Eric to change.
 import { SIZE, EMBER, OAK, TIDE, LANTERN, SHADE, BLADE, CROWN, WITHER, COLOURS, newBoard, step, allMoves, swapCells, swapMatches, reshuffle, hasMove, lookahead, rng, removeCells, spreadWither, layWither, layLocks, layStone, layColumn, bloomWither, witherCount, dealRow, nextRow } from './board.js';
 
-export const VERSION = '0.18.0';
+export const VERSION = '0.19.0';
 export const MANA_MAX = 16;
 // Once a third of the board is grey, every colour match gives half the mana.
 export const CHOKE = Math.ceil((SIZE * SIZE) / 3);
@@ -224,7 +224,7 @@ export function newBattle({ seed = 1, fight = 0, party = PARTY, level = 'steady'
     const d = FOES[id], life = Math.round(d.life * hp);
     // Moves start staggered so they don't all land on the same turn.
     // A heist's alarm comes later on Gentle and after each loss there, sooner on Hard (balance pass, 25 Dec).
-    const late = d.move.alarm ? Math.max(0, ({ gentle: 4, steady: 2, hard: 0 }[level] ?? 2) + Math.min(3, grit)) : 0;
+    const late = d.move.alarm ? Math.max(0, ({ gentle: 4, steady: 2, hard: 0 }[level] ?? 2) + Math.min(3, grit) + (F.alarmLate || 0)) : 0;
     // A Trial's Restless foes twist: every move a turn sooner.
     const soon = F.twist === 'haste' ? 1 : 0;
     return { ...d, key: id + i, max: life, life, move: d.move, step: 0, left: Math.max(1, d.move.every + i + delay + late - soon), sped: false, slips: 0 };
@@ -242,7 +242,9 @@ export function newBattle({ seed = 1, fight = 0, party = PARTY, level = 'steady'
   if (goal && goal.need[WITHER] && F.startWither) goal.need[WITHER] = F.startWither;
   const heist = F.heist ? { locks: F.heist.locks, got: 0 } : null;
   bladeK = F.twist === 'double' ? 1.5 : 1;
-  return { seed, level, fight, battle: F, type: F.type || 'fight', goal, heist, lostWhy: null, wither, foeTurns: 0, board, heroes, foes, target: 0, turn: 'hero', crowns: 0, over: null, turns: 0, ai: rng(seed ^ 0x9e3779b9), log: { casts: {}, harm: {} },
+  // The Crown charm: Crowns matched on the board count half again, for the whole company.
+  const crownK = party.some((id) => stats && stats(id).crowns) ? 1.5 : 1;
+  return { crownK, seed, level, fight, battle: F, type: F.type || 'fight', goal, heist, lostWhy: null, wither, foeTurns: 0, board, heroes, foes, target: 0, turn: 'hero', crowns: 0, over: null, turns: 0, ai: rng(seed ^ 0x9e3779b9), log: { casts: {}, harm: {} },
     memory, sung: 0, freed: 0, freedKeys: [], militia, tune: 0, called: 0,
     guest: F.guest && GUESTS[F.guest] ? { ...GUESTS[F.guest], left: GUESTS[F.guest].every } : null };
 }
@@ -329,7 +331,7 @@ export function applyStep(B, st) {
       for (const s of st.strikes) out.hits.push({ foe: them.key, harm: hurt(B, them, Math.max(1, Math.round(strikeHarm(me.attack, s) * open) - them.armor), 'blade'), heavy: s.longest >= 5 || open > 1 });
       if (st.grazes) out.hits.push({ foe: them.key, harm: hurt(B, them, Math.max(1, st.grazes * grazeHarm(me.attack) - them.armor), 'blade'), graze: true });
     }
-    out.coin = st.counts[CROWN];
+    out.coin = Math.round(st.counts[CROWN] * (B.crownK || 1));
     B.crowns += out.coin;
     out.half = half;
     if (B.goal) for (const k of Object.keys(B.goal.need)) B.goal.got[k] = Math.min(B.goal.need[k], B.goal.got[k] + st.counts[k]);

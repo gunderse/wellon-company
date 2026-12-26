@@ -419,14 +419,14 @@ function buildCards() {
   document.body.dataset.guest = B.guest ? 1 : 0;
   $('foes').innerHTML = B.goal ? `<div class="goalcard"><span class="ghead">The forgery needs</span><div class="gtiles">${goalTiles(B.goal.need, B.goal.got)}</div><span class="gmoves"><b id="gleft">${B.goal.left}</b> moves left</span></div>` : B.foes.map((f, i) => `
     <button class="fcard" data-key="${f.key}" data-i="${i}" aria-label="${f.name}">
-      <span class="tmark" aria-hidden="true"></span>
+      <span class="tmark" aria-hidden="true"></span><span class="fallen" aria-hidden="true"></span>
       <span class="ring"><img class="pic" src="${f.pic}" alt=""><img class="fcol" src="${gemIcon(f.colour)}" alt=""><span class="fatk" title="What its Blades do now, three in a line"><img src="${gemIcon(BLADE)}" alt="Blades"><b></b></span></span>
       <span class="info"><span class="name">${f.short}</span>
         <span class="life"><span class="trail"></span><span class="fill"></span><span class="lifenum"></span></span>
         <span class="intent"><b class="mi">${MOVE_ICON[f.move.id] || '!'}</b><span class="mt"></span></span></span>
     </button>`).join('');
   $('heroes').innerHTML = B.heroes.map((h) => `
-    <button class="hcard" data-id="${h.id}" aria-label="${h.name}">
+    <button class="hcard" data-id="${h.id}" aria-label="${h.name}"><span class="fallen" aria-hidden="true">Fallen</span>
       <span class="ring"><span class="ticks" style="background:${ticks(h)}"></span><img class="pic" src="${h.pic}" alt=""><span class="mnum"></span></span>
       <span class="badges"></span>
       <span class="name">${h.short}</span>${h.id === 'simonus' ? '<span class="memo" title="Memory"><i></i></span>' : ''}
@@ -469,6 +469,8 @@ function refresh() {
     el.querySelector('.mi').textContent = MOVE_ICON[f.move.id] || '!';
     el.classList.toggle('soon', f.life > 0 && f.left <= 1);
     el.classList.toggle('down', f.life <= 0);
+    // A beaten foe's card says so plainly, so it can't be taken for one that is only waiting (Eric, 26 Dec).
+    el.querySelector('.fallen').textContent = f.freed ? 'Freed' : f.drivenOff ? 'Driven off' : 'Beaten';
     el.classList.toggle('target', !!(picking && picking.foe) && f.life > 0);
     el.classList.toggle('front', f === Bt.front(B.foes));
     // Dreid's cloak and Vile's hydrium show on the card: what stands between the Blades and them.
@@ -1208,6 +1210,7 @@ function title() {
     <div class="pills">${['gentle', 'steady', 'hard'].map((l) => `<button class="pill ${l === lv ? 'on' : ''}" data-lv="${l}">${cap(l)}</button>`).join('')}</div>
     <div class="row">${btn('begin', started ? 'Carry on' : 'Begin the tale', 'primary gold')}</div>
     ${C.trialOpen(camp()) ? (() => { const t = C.trialFor(camp()), k = camp().trials; return `<div class="row">${btn('trial', `Today\u2019s Trial \u00b7 ${C.TWISTS[t.twist].name}${t.done ? ' \u00b7 won today' : k.streak > 1 && k.last === C.dayBefore(t.trial) ? ` \u00b7 ${k.streak} days in a row` : ''}`, t.done ? 'ghost' : 'ghost trialbtn')}</div>`; })() : ''}
+    ${C.vaultOpen(camp()) ? `<div class="row">${btn('vault', `The Fox\u2019s vault \u00b7 ${camp().keys} of ${C.KEYS_FOR_VAULT} keys`, camp().keys >= C.KEYS_FOR_VAULT ? 'ghost trialbtn' : 'ghost')}</div>` : ''}
     ${C.roadOpen(camp()) ? `<div class="row">${btn('road', `The Long Road${camp().road.best ? ` \u00b7 best mile ${camp().road.best}` : ''}`, 'ghost')}</div>` : ''}
     <div class="row small">${btn('howto', 'How to play', 'ghost')}${btn('settings', 'Settings', 'ghost')}<a class="ghost book" href="${LIBRARY_URL}"><img src="art/ui-md-ledger.webp" alt="">Library</a></div>
     ${Save.newerSave() ? `<p class="learned">This device holds progress from a newer version of the game (v${Save.newerSave()}). Reload the page to update; until then nothing here is saved, so nothing is lost.</p>` : ''}
@@ -1219,6 +1222,7 @@ function title() {
   on('begin', () => map());
   on('road', () => { sfx.pick(); intro(C.roadBattle(camp())); });
   on('trial', () => { sfx.pick(); intro(C.trialFor(camp())); });
+  on('vault', () => { sfx.pick(); intro(C.vaultFor(camp())); });
   on('howto', () => howto(title));
   on('settings', () => settings(title));
 }
@@ -1327,8 +1331,8 @@ function intro(b, quiet = false) {
     <div class="partyline"><span class="lbl">Front to back${c.joined.length > 1 ? ': tap two heroes to swap places' : ''}</span>${C.lineFor(c, b).map((id, k) => `<button class="hchip swap ${party.includes(id) ? '' : 'rest'}" data-h="${id}"><img src="${Bt.HEROES[id].pic}" alt="">${Bt.HEROES[id].short}${party.includes(id) ? '' : '<i>rests</i>'}</button>`).join('')}</div>
     ${c.grit[b.id] ? `<p class="learned">${gritLine(b, c.grit[b.id])}</p>` : ''}
     ${c.militia > 0 ? `<div class="militia"><img class="mpt" src="art/pt-militia.webp" alt=""><span><b>Militia</b> ${c.militia} freed ${c.militia > 1 ? 'folk wait' : 'person waits'} at the camp. One can come along: 1 more Armor for every hero this battle.</span><span class="step"><button class="ghost small" id="mminus" aria-label="Fewer">\u2212</button><b id="mnum">${Math.min(pendingMilitia, c.militia)}</b><button class="ghost small" id="mplus" aria-label="More">+</button></span></div>` : ''}
-    ${b.road ? `<p class="learned">Mile ${b.road} \u00b7 farthest so far: ${c.road.best ? `mile ${c.road.best}` : 'none yet'}. Pays ${b.iron} Iron and ${b.purse} Crowns.</p>` : b.bounty ? `<p class="learned">Pays ${b.iron} Iron and ${b.purse} Crowns.</p>` : b.trial ? `<p class="learned">${b.done ? 'Won today already: a win now pays 10 Crowns. A new Trial comes tomorrow.' : `Pays ${b.iron} Iron and ${b.purse} Crowns${c.trials.last === C.dayBefore(b.trial) ? `, and ${10 * Math.min(4, c.trials.streak)} more for days in a row` : ''}.${c.charms.includes('ember') ? '' : ' The first Trial won also brings the Ember charm.'}`}</p>` : ''}
-    <div class="row pinned">${btn('fight', c.won[b.id] ? 'Fight again' : 'Fight', 'primary gold')}${btn('tocamp', campAlert() ? 'Camp first <i class="dot"></i>' : 'Camp first', 'ghost')}</div>`, 'intro');
+    ${b.road ? `<p class="learned">Mile ${b.road} \u00b7 farthest so far: ${c.road.best ? `mile ${c.road.best}` : 'none yet'}. Pays ${b.iron} Iron and ${b.purse} Crowns.</p>` : b.bounty ? `<p class="learned">Pays ${b.iron} Iron and ${b.purse} Crowns.</p>` : b.vault ? `<p class="learned">${b.ready ? `Pays ${b.iron} Iron and ${b.purse} Crowns, and ${c.charms.includes('crown') && c.charms.includes('blade') ? 'a heavier purse' : 'a charm found nowhere else'}. Winning spends the three keys.` : `Keys found: ${c.keys} of ${C.KEYS_FOR_VAULT}. Won battles sometimes drop one, and a chapter\u2019s boss always does the first time.`}</p>` : b.trial ? `<p class="learned">${b.done ? 'Won today already: a win now pays 10 Crowns. A new Trial comes tomorrow.' : `Pays ${b.iron} Iron and ${b.purse} Crowns${c.trials.last === C.dayBefore(b.trial) ? `, and ${10 * Math.min(4, c.trials.streak)} more for days in a row` : ''}.${c.charms.includes('ember') ? '' : ' The first Trial won also brings the Ember charm.'}`}</p>` : ''}
+    <div class="row pinned">${b.vault && !b.ready ? btn('x2', 'Back', 'primary gold') : btn('fight', c.won[b.id] ? 'Fight again' : b.vault ? 'Open the vault' : 'Fight', 'primary gold')}${btn('tocamp', campAlert() ? 'Camp first <i class="dot"></i>' : 'Camp first', 'ghost')}</div>`, 'intro');
   if (!quiet) speak(b.id + '-intro');
   let swapFrom = null;
   overlay.querySelectorAll('.hchip.swap').forEach((x) => x.addEventListener('click', () => {
@@ -1343,7 +1347,8 @@ function intro(b, quiet = false) {
   on('mplus', () => setM(1));
   on('fight', () => { hush(); start(b); });
   on('tocamp', () => { hush(); campScreen(() => intro(b)); });
-  on('x', () => (b.road ? title() : b.bounty ? bountyBoard(C.CHAPTERS.find((ch) => ch.id === b.bounty)) : map()));
+  on('x2', () => title());
+  on('x', () => (b.road || b.trial || b.vault ? title() : b.bounty ? bountyBoard(C.CHAPTERS.find((ch) => ch.id === b.bounty)) : map()));
 }
 // What a lost battle taught the company, for its next try (balance pass, 25 Dec: a heist and a forgery learn too).
 function gritLine(b, g) {
@@ -1385,6 +1390,7 @@ function start(b, seed = null) {
 // What each reward is for, shown when it's tapped on the victory screen (Eric, 26 Dec).
 function rewardTip(g) {
   const c = camp();
+  if (g.kind === 'key') return `A key to The Fox\u2019s vault. Three open it, from the title screen. You have ${c.keys} of ${C.KEYS_FOR_VAULT}.`;
   if (g.kind === 'iron') return `Iron, from the battle. Erwin\u2019s forge uses Iron and Crowns to make better weapons and armor. You have ${c.iron} Iron.`;
   if (g.kind === 'crowns') return `Crowns, the battle\u2019s purse, on top of the Crowns picked up on the board. Spend them at Erwin\u2019s forge. You have ${S.crowns}.`;
   if (g.kind === 'level') { const H = Bt.HEROES[g.hero], st = C.heroStats(g.hero, c); return `${H.short} is level ${g.level}: Life ${st.life}, Attack ${st.attack}, Magic ${st.magic}.${g.learned ? ` ${H.short} has learned ${H.abilities.find((a) => a.id === g.learned).name}; choose at the camp which two abilities to bring.` : ''}${g.pick ? ' A choice waits at the camp: how one ability grows.' : ''}`; }
@@ -1398,6 +1404,7 @@ function rewardLine(g) {
   return rewardChip(g).replace('<span class="rw">', `<button class="rw" data-tip="${rewardTip(g).replace(/"/g, '&quot;')}">`).replace(/<\/span>$/, '</button>');
 }
 function rewardChip(g) {
+  if (g.kind === 'key') return `<span class="rw"><img src="art/ic-lock.webp" alt="">+1 vault key</span>`;
   if (g.kind === 'iron') return `<span class="rw"><img src="art/ic-iron.webp" alt="">+${g.n} Iron</span>`;
   if (g.kind === 'level') return `<span class="rw"><img src="${Bt.HEROES[g.hero].pic}" alt="">${Bt.HEROES[g.hero].short}: level ${g.level}${g.pick ? ', a choice waits at the camp' : ''}</span>`;
   if (g.kind === 'crowns') return `<span class="rw"><img src="art/gem-crown.webp" alt="">+${g.n} Crowns</span>`;
@@ -1411,10 +1418,10 @@ function rewardChip(g) {
 function finish() {
   busy = true; closeAbilities(); cancelPick();
   const won = B.over === 'won', b = B.battle, c = camp();
-  const side = !!(b.bounty || b.road || b.trial); // a bounty, a mile of the Long Road or a Trial: no tale after it
+  const side = !!(b.bounty || b.road || b.trial || b.vault); // a bounty, a mile of the Long Road or a Trial: no tale after it
   const first = won && !side && !c.won[b.id];
   let got = [];
-  if (won) { sfx.won(); S.wins++; S.crowns += B.crowns; got = C.award(c, b); for (const g of got) if (g.kind === 'crowns') S.crowns += g.n; if (b.boss) music(HORNS); const l = Bt.front(B.heroes); if (l) setTimeout(() => bark(l.id, 'won', true), 700); }
+  if (won) { sfx.won(); S.wins++; S.crowns += B.crowns; got = C.award(c, b); { const k = C.dropKey(c, b, first); if (k) got.push(k); } for (const g of got) if (g.kind === 'crowns') S.crowns += g.n; if (b.boss) music(HORNS); const l = Bt.front(B.heroes); if (l) setTimeout(() => bark(l.id, 'won', true), 700); }
   let kept = null;
   if (!won) { sfx.lost(); S.losses++; kept = C.lose(c, b, B.crowns); S.crowns += kept.crowns; }
   const asides = C.afterBattle(c, { sung: B.sung, freed: B.freed });
@@ -1436,7 +1443,7 @@ function finish() {
     if (first && b.boss) return chapterOutro(ch, () => map());
     if (b.road) return won ? intro(C.roadBattle(c)) : title();
     if (b.bounty) return bountyBoard(C.CHAPTERS.find((x) => x.id === b.bounty));
-    if (b.trial) return title();
+    if (b.trial || b.vault) return title();
     map();
   };
   const showEnd = () => {
@@ -1451,7 +1458,7 @@ function finish() {
       ${kept ? `<p class="learned">${kept.crowns ? `You keep ${kept.crowns} of the Crowns you picked up. ` : ''}${kept.learned ? `Next time: ${gritLine(b, kept.grit)}` : kept.grit ? `${gritLine(b, kept.grit)} That is as far as it goes.` : ''}</p>` : ''}
       <div class="facts"><span>Moves <b>${B.turns}</b></span>${B.freed ? `<span>Freed <b>${B.freed}</b></span>` : ''}${won ? `<span>Crowns <b>+${B.crowns}</b></span>` : kept && kept.crowns ? `<span>Crowns kept <b>+${kept.crowns}</b></span>` : ''}<span>Standing <b>${standing} of ${B.heroes.length}</b></span></div>
       ${B.freed ? (got.push({ kind: 'militia', n: B.freed }), '') : ''}${got.length ? `<div class="rewards"><img class="chest" src="art/rw-chest.webp" alt="">${got.map(rewardLine).join('')}</div><p class="rwtip" id="rwtip">Tap a reward to see what it does.</p>` : ''}
-      <div class="row pinned">${won ? btn('on', b.road ? `On to mile ${b.road + 1}` : 'Go on', 'primary gold') : btn('again', b.road ? 'Walk it again' : 'Try again', 'primary gold')}${won ? '' : btn('camp', 'Camp', 'ghost')}${b.road ? '' : btn('replay', 'Same board again', 'ghost')}</div>
+      <div class="row pinned">${won ? btn('on', b.road ? `On to mile ${b.road + 1}` : 'Go on', 'primary gold') : btn('again', b.road ? 'Walk it again' : 'Try again', 'primary gold')}${won ? '' : btn('camp', 'Camp', 'ghost')}${b.road || b.vault ? '' : btn('replay', 'Same board again', 'ghost')}</div>
       <div class="row small">${btn('tomap', 'Map', 'ghost')}</div>`, 'end ' + (won ? 'won' : 'lost'));
     const seed = B.seed;
     overlay.querySelectorAll('.rw[data-tip]').forEach((x) => { const show = () => { overlay.querySelectorAll('.rw.on').forEach((y) => y.classList.remove('on')); x.classList.add('on'); $('rwtip').textContent = x.dataset.tip; }; x.addEventListener('click', () => { sfx.pick(); show(); }); x.addEventListener('mouseenter', show); });

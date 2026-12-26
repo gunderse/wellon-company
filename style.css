@@ -814,3 +814,15 @@ button.rw { border: 0; cursor: pointer; min-height: 0; }
 button.rw.on { box-shadow: inset 0 0 0 2px #ffe08a, 0 0 12px rgba(255, 214, 120, 0.6); background: rgba(228, 192, 99, 0.28); }
 .rwtip { margin: 2px 6px 0; font-size: 13px; line-height: 1.35; color: var(--ink); min-height: 2.7em; text-align: center; }
 .bpics img.gm { width: 30px; height: 30px; object-fit: contain; border-radius: 0; background: none; }
+/* v0.19: a fallen hero or beaten foe looks nothing like one that is only dimmed on the other side's turn
+   (Eric, 26 Dec): darker and greyer, sunk a little, with a red band across that says so. */
+.fcard.down, .hcard.down { filter: none; transform: scale(0.94); }
+.fcard.down > :not(.fallen), .hcard.down > :not(.fallen) { filter: grayscale(1) brightness(0.42); }
+.fcard.down::before, .hcard.down::before { content: ''; position: absolute; inset: -10px; border-radius: 8px; background: rgba(8, 4, 2, 0.5); pointer-events: none; }
+.fallen { display: none; }
+.fcard.down .fallen, .hcard.down .fallen { display: block; position: absolute; left: -6px; right: -6px; top: 50%; transform: translateY(-50%) rotate(-12deg); z-index: 6; text-align: center; font-family: Lilita, sans-serif; font-size: 15px; letter-spacing: 0.06em; text-transform: uppercase; color: #ffe2d6; background: linear-gradient(90deg, transparent, #7a1608 12%, #a3200c 50%, #7a1608 88%, transparent); padding: 3px 0; text-shadow: 0 1px 0 #2a0602; box-shadow: 0 2px 6px rgba(0,0,0,0.6); pointer-events: none; }
+.fcard.freed .fallen { background: linear-gradient(90deg, transparent, #2f5a14 12%, #4a8a22 50%, #2f5a14 88%, transparent); color: #effcd8; }
+.fcard.freed { filter: none; }
+.fcard.freed > :not(.fallen) { filter: sepia(0.5) brightness(0.7); }
+/* On the other side's turn only those still standing dim, and only a little. */
+body[data-turn="foe"] #heroes .hcard.down { filter: none; }

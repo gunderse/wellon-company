@@ -39,6 +39,9 @@ export const CHARMS = {
   oak: { id: 'oak', name: 'Oak charm', text: '12 more Life.', life: 12 },
   // Won from a first Today's Trial (the plan's draft).
   ember: { id: 'ember', name: 'Ember charm', text: '1 more Attack.', attack: 1 },
+  // From The Fox's vault (the plan's draft).
+  crown: { id: 'crown', name: 'Crown charm', text: 'Crowns matched on the board count half again, for the whole company.', crowns: 1 },
+  blade: { id: 'blade', name: 'Blade charm', text: '1 more Attack and 1 more Armor.', attack: 1, armor: 1 },
   tide: { id: 'tide', name: 'Tide charm', text: 'Starts each battle with 4 mana.', mana: 4 },
   lantern: { id: 'lantern', name: 'Lantern charm', text: '2 more Magic: abilities strike 20% harder.', magic: 2 },
   shade: { id: 'shade', name: 'Shade charm', text: '1 more Armor.', armor: 1 },
@@ -380,6 +383,8 @@ export function blankCamp() {
     road: { at: 1, best: 0 }, // the Long Road: the mile the company is on, and the farthest it has come
     kit: {}, // hero id -> the two abilities brought into battle, once a third is learned
     trials: { last: '', won: 0, streak: 0 }, // Today's Trial: the last day won, how many in all, days in a row
+    keys: 0, // The Fox's vault keys found (three open it)
+    vaults: 0, // vaults opened
   };
 }
 
@@ -413,6 +418,8 @@ export function checkCamp(c) {
   }
   if (c.bounties && typeof c.bounties === 'object') for (const [k, v] of Object.entries(c.bounties)) if (/^c\d{1,2}$/.test(k) && n(v, 1e6) !== null) out.bounties[k] = n(v, 1e6);
   if (typeof c.playtest === 'boolean') out.playtest = c.playtest;
+  if (n(c.keys, KEYS_MAX) !== null) out.keys = n(c.keys, KEYS_MAX);
+  if (n(c.vaults, 1e6) !== null) out.vaults = n(c.vaults, 1e6);
   if (c.kit && typeof c.kit === 'object') for (const [k, v] of Object.entries(c.kit)) if (/^[a-z]{2,20}$/.test(k) && Array.isArray(v) && v.length === 2 && v.every((x) => typeof x === 'string' && /^[a-z]{2,20}$/.test(x))) out.kit[k] = [...v];
   if (c.trials && typeof c.trials === 'object') { if (typeof c.trials.last === 'string' && /^(\d{4}-\d{2}-\d{2})?$/.test(c.trials.last)) out.trials.last = c.trials.last; if (n(c.trials.won, 1e6) !== null) out.trials.won = n(c.trials.won, 1e6); if (n(c.trials.streak, 1e6) !== null) out.trials.streak = n(c.trials.streak, 1e6); }
   if (c.road && typeof c.road === 'object') { if (n(c.road.at, 1e4) >= 1) out.road.at = n(c.road.at, 1e4); if (n(c.road.best, 1e4) !== null) out.road.best = n(c.road.best, 1e4); }
@@ -446,6 +453,7 @@ function gearStats(id, camp) {
   return {
     life: H.life + (ch.life || 0) + (ks.life || 0) + ar.life,
     armor: H.armor + (ch.armor || 0) + ar.armor,
+    crowns: ch.crowns || 0,
     attack: H.attack + WEAPON_ATTACK[g.weapon || 0] + (ch.attack || 0),
     magic: (H.magic || 0) + (ch.magic || 0) + (ks.magic || 0),
     mana: (ch.mana || 0) + (ks.mana || 0),
@@ -479,8 +487,36 @@ export const partyFor = (camp, b) => lineFor(camp, b).slice(0, 4);
 
 // What a won battle gives. Returns the list of rewards, for the screen; changes `camp`.
 export const bossPurse = (i) => 50 + 20 * i;
+// The Fox's vault keys (Eric, 26 Dec: "a special kind of level for gaining loot led by the fox, maybe it requires
+// a key drop"): once The Fox has joined, a won battle sometimes drops a key, and a boss always does the first time.
+// Three open the vault. The plan's draft.
+export const KEYS_FOR_VAULT = 3, KEYS_MAX = 9, KEY_CHANCE = 0.25;
+const VAULT_CHARMS = ['crown', 'blade'];
+export function dropKey(camp, b, first, rand = Math.random) {
+  if (!camp.joined.includes('fox') || b.vault || camp.keys >= KEYS_MAX) return null;
+  if ((b.boss && first) || rand() < KEY_CHANCE) { camp.keys++; return { kind: 'key', n: 1 }; }
+  return null;
+}
+export const vaultOpen = (camp) => camp.joined.includes('fox') && (camp.keys > 0 || camp.vaults > 0 || !!camp.playtest);
+export function vaultFor(camp) {
+  const i = Math.max(0, CHAPTERS.filter((ch) => chapterDone(camp, ch)).length - 1), n = camp.vaults;
+  return {
+    id: 'vault', vault: n + 1, type: 'heist', name: 'The Fox\u2019s vault', foes: ['guard', 'guard'], heist: { locks: 4 + Math.min(2, Math.floor(n / 2)) }, alarmLate: 4,
+    hp: +(1.1 + 0.12 * i + 0.05 * Math.min(n, 6)).toFixed(2), iron: 4 + Math.floor(i / 3), purse: 80 + 15 * i, ready: camp.keys >= KEYS_FOR_VAULT || !!camp.playtest,
+    intro: 'Somewhere under the city, a vault nobody has opened in a hundred years, and The Fox has the keys. Pick every lock before the guards sound the alarm. Win it to keep what\u2019s inside; lose it and the keys are still yours.',
+  };
+}
 export function award(camp, b) {
   // A bounty or a mile of the Long Road pays Iron and Crowns, and moves its own count on.
+  // The Fox's vault: three keys open it, and they are spent only when it's won (a loss keeps them).
+  if (b.vault) {
+    camp.keys = Math.max(0, camp.keys - KEYS_FOR_VAULT); camp.vaults++;
+    camp.iron += b.iron;
+    const got = [{ kind: 'iron', n: b.iron }, { kind: 'crowns', n: b.purse }];
+    const charm = VAULT_CHARMS.find((x) => !camp.charms.includes(x));
+    if (charm) { camp.charms.push(charm); got.push({ kind: 'charm', id: charm }); } else got.push({ kind: 'crowns', n: 60 });
+    return got;
+  }
   // Today's Trial pays once a day; days in a row pay a little more, and the first one ever brings the Ember charm.
   if (b.trial) {
     const t = camp.trials;
@@ -530,7 +566,7 @@ export const GRIT_MAX = 3;
 export function lose(camp, b, crowns = 0) {
   // The Long Road ends where the company falls; the next walk starts again at the first mile.
   if (b.road) { camp.road.at = 1; return { crowns: Math.floor(crowns / 2), grit: 0, learned: false, roadEnd: b.road }; }
-  if (b.bounty || b.trial) return { crowns: Math.floor(crowns / 2), grit: 0, learned: false };
+  if (b.bounty || b.trial || b.vault) return { crowns: Math.floor(crowns / 2), grit: 0, learned: false };
   const was = camp.grit[b.id] || 0;
   if (!camp.won[b.id] && was < GRIT_MAX) camp.grit[b.id] = was + 1;
   return { crowns: Math.floor(crowns / 2), grit: camp.grit[b.id] || 0, learned: (camp.grit[b.id] || 0) > was };
