@@ -385,6 +385,7 @@ export function blankCamp() {
     kit: {}, // hero id -> the two abilities brought into battle, once a third is learned
     trials: { last: '', won: 0, streak: 0 }, // Today's Trial: the last day won, how many in all, days in a row
     keys: 0, // The Fox's vault keys found (three open it)
+    deeds: {}, // deed id -> done (the camp's book of deeds)
     vaults: 0, // vaults opened
   };
 }
@@ -420,6 +421,7 @@ export function checkCamp(c) {
   if (c.bounties && typeof c.bounties === 'object') for (const [k, v] of Object.entries(c.bounties)) if (/^c\d{1,2}$/.test(k) && n(v, 1e6) !== null) out.bounties[k] = n(v, 1e6);
   if (typeof c.playtest === 'boolean') out.playtest = c.playtest;
   if (n(c.keys, KEYS_MAX) !== null) out.keys = n(c.keys, KEYS_MAX);
+  if (c.deeds && typeof c.deeds === 'object') for (const k of Object.keys(c.deeds)) if (/^[a-z0-9]{2,20}$/.test(k) && c.deeds[k]) out.deeds[k] = 1;
   if (n(c.vaults, 1e6) !== null) out.vaults = n(c.vaults, 1e6);
   if (c.kit && typeof c.kit === 'object') for (const [k, v] of Object.entries(c.kit)) if (/^[a-z]{2,20}$/.test(k) && Array.isArray(v) && v.length === 2 && v.every((x) => typeof x === 'string' && /^[a-z]{2,20}$/.test(x))) out.kit[k] = [...v];
   if (c.trials && typeof c.trials === 'object') { if (typeof c.trials.last === 'string' && /^(\d{4}-\d{2}-\d{2})?$/.test(c.trials.last)) out.trials.last = c.trials.last; if (n(c.trials.won, 1e6) !== null) out.trials.won = n(c.trials.won, 1e6); if (n(c.trials.streak, 1e6) !== null) out.trials.streak = n(c.trials.streak, 1e6); }
@@ -776,3 +778,46 @@ export function gainXp(camp, party, b, won) {
   }
   return ups;
 }
+
+// ---------- the book of deeds ----------
+// Goals that pay a small reward once each (the plan's draft, as the next milestone after Eric's "proceed", 26 Dec).
+// A few pay a vault key; none can be done twice, so they can't be farmed. `ev` is what just happened: a battle's
+// end ({ won, b, chain, fives, standing, of, alarmLeft, movesLeft }) or a vault's ({ vault: tally, best }).
+const bossesBeaten = (camp) => CHAPTERS.filter((ch) => ch.battles.some((b) => b.boss && camp.won[b.id])).length;
+const sideWins = (camp) => Object.values(camp.bounties).reduce((a, n) => a + n, 0);
+export const DEEDS = [
+  { id: 'firstwin', name: 'First blood', text: 'Win a battle.', pay: { crowns: 20 }, done: (c) => Object.keys(c.won).length > 0 },
+  { id: 'chain4', name: 'Rockfall', text: 'Make a chain of four in one move.', pay: { crowns: 30 }, done: (c, e) => (e.chain || 0) >= 4 },
+  { id: 'five', name: 'Five in a line', text: 'Match five gems in a line.', pay: { crowns: 30 }, done: (c, e) => (e.fives || 0) > 0 },
+  { id: 'standing', name: 'Nobody left behind', text: 'Win a battle against three foes with every hero standing.', pay: { crowns: 40 }, done: (c, e) => e.won && e.of >= 4 && e.standing === e.of && e.foes >= 3 },
+  { id: 'clean', name: 'A clean job', text: 'Win a heist with the alarm still three turns away.', pay: { crowns: 40 }, done: (c, e) => e.won && e.b && e.b.type === 'heist' && (e.alarmLeft || 0) >= 3 },
+  { id: 'spare', name: 'Ink to spare', text: 'Finish a forgery with five moves left.', pay: { crowns: 40 }, done: (c, e) => e.won && e.b && e.b.type === 'forgery' && (e.movesLeft || 0) >= 5 },
+  { id: 'bosses3', name: 'Giant-killers', text: 'Beat three chapter bosses.', pay: { iron: 3 }, done: (c) => bossesBeaten(c) >= 3, count: (c) => [bossesBeaten(c), 3] },
+  { id: 'freed10', name: 'Remembered', text: 'Free ten of the taken.', pay: { crowns: 50 }, done: (c) => c.freed >= 10, count: (c) => [c.freed, 10] },
+  { id: 'all6', name: 'The whole company', text: 'Have all six heroes in the company.', pay: { crowns: 50 }, done: (c) => c.joined.length >= 6, count: (c) => [c.joined.length, 6] },
+  { id: 'learned', name: 'A new trick', text: 'A hero learns a third ability.', pay: { crowns: 30 }, done: (c) => c.joined.some((id) => heroLevel(c, id) >= LEARN_AT) },
+  { id: 'forged', name: 'The finest work', text: 'Forge a weapon or armor as far as it goes.', pay: { crowns: 50 }, done: (c) => Object.values(c.gear).some((g) => g.weapon >= MAX_TIER || g.armor >= MAX_TIER) },
+  { id: 'level10', name: 'Seasoned', text: 'A hero reaches level 10.', pay: { iron: 4 }, done: (c) => c.joined.some((id) => heroLevel(c, id) >= 10) },
+  { id: 'side5', name: 'Loose ends', text: 'Win five bounties or jobs.', pay: { iron: 3 }, done: (c) => sideWins(c) >= 5, count: (c) => [sideWins(c), 5] },
+  { id: 'trial3', name: 'Three days running', text: 'Win Today\u2019s Trial three days in a row.', pay: { key: 1 }, done: (c) => c.trials.streak >= 3, count: (c) => [Math.min(3, c.trials.streak), 3] },
+  { id: 'road10', name: 'The long way round', text: 'Reach mile 10 of the Long Road.', pay: { key: 1 }, done: (c) => c.road.best >= 10, count: (c) => [Math.min(10, c.road.best), 10] },
+  { id: 'hoard', name: 'The Fox\u2019s hoard', text: 'Make a hoard in the vault.', pay: { crowns: 80 }, done: (c, e) => e.best >= 7 },
+  { id: 'vault200', name: 'Counting house', text: 'Count 200 Crowns from one vault.', pay: { crowns: 50 }, done: (c, e) => !!e.vault && e.vault.crowns >= 200 },
+  { id: 'vile', name: 'Driven off', text: 'Drive Vile from the Wither front.', pay: { crowns: 150, key: 1 }, done: (c) => !!c.won.c9b5 },
+];
+// Marks every deed that is now done, pays it, and returns what it paid, for the screen. Crowns are the caller's
+// to add (they live outside the camp); Iron and keys go straight into the camp.
+export function checkDeeds(camp, ev = {}) {
+  const out = [];
+  for (const d of DEEDS) {
+    if (camp.deeds[d.id]) continue;
+    let ok = false; try { ok = !!d.done(camp, ev); } catch { ok = false; }
+    if (!ok) continue;
+    camp.deeds[d.id] = 1;
+    if (d.pay.iron) camp.iron += d.pay.iron;
+    if (d.pay.key) camp.keys = Math.min(KEYS_MAX, camp.keys + d.pay.key);
+    out.push({ kind: 'deed', id: d.id, crowns: d.pay.crowns || 0 });
+  }
+  return out;
+}
+export const payText = (p) => [p.crowns ? `${p.crowns} Crowns` : '', p.iron ? `${p.iron} Iron` : '', p.key ? `a vault key` : ''].filter(Boolean).join(' and ');

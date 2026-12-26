@@ -945,6 +945,8 @@ async function settleBoard(at) {
     if (!st) break;
     chain++;
     if (st.extra) extra = true;
+    // For the book of deeds: the longest chain and any five in a line, on the company's own moves.
+    if (B.turn === 'hero') { B.maxChain = Math.max(B.maxChain || 0, chain); if (st.groups && st.groups.some((g) => g.longest >= 5)) B.fives = (B.fives || 0) + 1; }
     const res = Bt.applyStep(B, st);
     if (res.half && !wasChoked && chain === 1) banner('The Wither chokes the board: half mana', 'small');
     await animStep(st, res, chain);
@@ -1211,7 +1213,7 @@ function title() {
     <div class="pills">${['gentle', 'steady', 'hard'].map((l) => `<button class="pill ${l === lv ? 'on' : ''}" data-lv="${l}">${cap(l)}</button>`).join('')}</div>
     <div class="row">${btn('begin', started ? 'Carry on' : 'Begin the tale', 'primary gold')}</div>
     ${C.trialOpen(camp()) ? (() => { const t = C.trialFor(camp()), k = camp().trials; return `<div class="row">${btn('trial', `Today\u2019s Trial \u00b7 ${C.TWISTS[t.twist].name}${t.done ? ' \u00b7 won today' : k.streak > 1 && k.last === C.dayBefore(t.trial) ? ` \u00b7 ${k.streak} days in a row` : ''}`, t.done ? 'ghost' : 'ghost trialbtn')}</div>`; })() : ''}
-    ${C.vaultOpen(camp()) ? `<div class="row">${btn('vault', `The Fox\u2019s vault \u00b7 ${camp().keys} of ${C.KEYS_FOR_VAULT} keys`, camp().keys >= C.KEYS_FOR_VAULT ? 'ghost trialbtn' : 'ghost')}</div>` : ''}
+    ${C.vaultOpen(camp()) ? `<div class="row">${btn('vault', `<img class="bi" src="art/ic-vault.webp" alt="">The Fox\u2019s vault \u00b7 ${camp().keys} of ${C.KEYS_FOR_VAULT} keys`, camp().keys >= C.KEYS_FOR_VAULT ? 'ghost trialbtn' : 'ghost')}</div>` : ''}
     ${C.roadOpen(camp()) ? `<div class="row">${btn('road', `The Long Road${camp().road.best ? ` \u00b7 best mile ${camp().road.best}` : ''}`, 'ghost')}</div>` : ''}
     <div class="row small">${btn('howto', 'How to play', 'ghost')}${btn('settings', 'Settings', 'ghost')}<a class="ghost book" href="${LIBRARY_URL}"><img src="art/ui-md-ledger.webp" alt="">Library</a></div>
     ${Save.newerSave() ? `<p class="learned">This device holds progress from a newer version of the game (v${Save.newerSave()}). Reload the page to update; until then nothing here is saved, so nothing is lost.</p>` : ''}
@@ -1288,7 +1290,7 @@ function map(chArg = null) {
       <div class="maphead">${prevCh ? '<button class="chev" id="prevch" aria-label="Chapter before">\u2039</button>' : ''}<div><b>Chapter ${n + 1}</b><span>${ch.name}</span></div>${nextOpen ? '<button class="chev" id="nextch" aria-label="Next chapter">\u203a</button>' : ''}</div>
       ${purse()}
     </div>
-    <div class="row pinned">${next ? btn('go', `Next: ${next.name}`, 'primary gold') : nextOpen ? btn('gonext', `On to chapter ${n + 2}`, 'primary gold') : btn('outro', 'Ouldeon\u2019s ending', 'primary gold')}${C.chapterDone(c, ch) ? btn('bounty', C.jobFor(c, ch) ? 'Bounties and jobs' : 'Bounties', 'ghost') : ''}${c.joined.includes('fox') && c.keys >= C.KEYS_FOR_VAULT ? btn('vaultgo', 'The vault', 'ghost trialbtn') : ''}${btn('camp2', campAlert() ? 'Camp <i class="dot"></i>' : 'Camp', 'ghost')}</div>`, 'map');
+    <div class="row pinned">${next ? btn('go', `Next: ${next.name}`, 'primary gold') : nextOpen ? btn('gonext', `On to chapter ${n + 2}`, 'primary gold') : btn('outro', 'Ouldeon\u2019s ending', 'primary gold')}${C.chapterDone(c, ch) ? btn('bounty', C.jobFor(c, ch) ? 'Bounties and jobs' : 'Bounties', 'ghost') : ''}${c.joined.includes('fox') && c.keys >= C.KEYS_FOR_VAULT ? btn('vaultgo', '<img class="bi" src="art/ic-vault.webp" alt="">The vault', 'ghost trialbtn') : ''}${btn('camp2', campAlert() ? 'Camp <i class="dot"></i>' : 'Camp', 'ghost')}</div>`, 'map');
   overlay.querySelectorAll('.node[data-b]').forEach((nd) => nd.addEventListener('click', () => { unlock(); sfx.pick(); intro(C.battleById(nd.dataset.b)); }));
   on('go', () => intro(next));
   on('gonext', () => map(nextCh));
@@ -1392,6 +1394,7 @@ function start(b, seed = null) {
 // What each reward is for, shown when it's tapped on the victory screen (Eric, 26 Dec).
 function rewardTip(g) {
   const c = camp();
+  if (g.kind === 'deed') { const d = C.DEEDS.find((x) => x.id === g.id); return `A deed for the book: ${d.text} It pays ${C.payText(d.pay)}. The book is at the camp.`; }
   if (g.kind === 'key') return `A key to The Fox\u2019s vault. Three open it, from the map or the title screen. You have ${c.keys} of ${C.KEYS_FOR_VAULT}.`;
   if (g.kind === 'iron') return `Iron, from the battle. Erwin\u2019s forge uses Iron and Crowns to make better weapons and armor. You have ${c.iron} Iron.`;
   if (g.kind === 'crowns') return `Crowns, the battle\u2019s purse, on top of the Crowns picked up on the board. Spend them at Erwin\u2019s forge. You have ${S.crowns}.`;
@@ -1403,9 +1406,10 @@ function rewardTip(g) {
   return '';
 }
 function rewardLine(g) {
-  return rewardChip(g).replace('<span class="rw">', `<button class="rw" data-tip="${rewardTip(g).replace(/"/g, '&quot;')}">`).replace(/<\/span>$/, '</button>');
+  return rewardChip(g).replace(/^<span class="rw([^"]*)">/, (m, more) => `<button class="rw${more}" data-tip="${rewardTip(g).replace(/"/g, '&quot;')}">`).replace(/<\/span>$/, '</button>');
 }
 function rewardChip(g) {
+  if (g.kind === 'deed') return `<span class="rw deedrw"><img src="art/ic-ledger.webp" alt="">Deed: ${C.DEEDS.find((d) => d.id === g.id).name}</span>`;
   if (g.kind === 'key') return `<span class="rw"><img src="${KEY_ICON}" alt="">+1 vault key</span>`;
   if (g.kind === 'iron') return `<span class="rw"><img src="art/ic-iron.webp" alt="">+${g.n} Iron</span>`;
   if (g.kind === 'level') return `<span class="rw"><img src="${Bt.HEROES[g.hero].pic}" alt="">${Bt.HEROES[g.hero].short}: level ${g.level}${g.pick ? ', a choice waits at the camp' : ''}</span>`;
@@ -1432,9 +1436,14 @@ function finish() {
   const pre = Object.fromEntries(c.joined.map((id) => [id, C.heroStats(id, c)]));
   const ups = C.gainXp(c, B.heroes.map((x) => x.id), b, won);
   got.push(...ups.map((u) => ({ kind: 'level', ...u })));
+  const standing = B.heroes.filter(Bt.alive).length;
+  // The book of deeds: anything this battle finished pays now.
+  const alarms = B.foes.filter((f) => Bt.alive(f) && f.move && f.move.alarm).map((f) => f.left);
+  const deeds = C.checkDeeds(c, { won, b, chain: B.maxChain || 0, fives: B.fives || 0, standing, of: B.heroes.length, foes: B.foes.length, alarmLeft: alarms.length ? Math.min(...alarms) : 9, movesLeft: B.goal ? B.goal.left : 0 });
+  for (const d of deeds) S.crowns += d.crowns;
+  got.push(...deeds);
   const newItems = got.filter((g) => g.kind === 'charm' || g.kind === 'keepsake');
   Save.save(S);
-  const standing = B.heroes.filter(Bt.alive).length;
   const after = () => {
     // The story goes on after a first win; the chapter's end comes after the boss.
     const ch = C.chapterOf(b);
@@ -1478,10 +1487,10 @@ function finish() {
   setTimeout(() => revealLevels(ups, pre, showEnd), 900);
 }
 // ---------- The Fox's vault: a treasure board of its own (Eric, 26 Dec) ----------
-// The pieces' pictures until Prompt 20 is painted: coins drawn from the Crown gem, then other treasure art.
+// Eric's painted treasure (art kit sheet coo-22, Prompt 20). The key borrows the lock until Prompt 19 is painted.
 const KEY_ICON = 'art/ic-lock.webp';
-const VAULT_ART = ['art/gem-crown.webp', 'art/gem-crown.webp', 'art/gem-crown.webp', 'art/fx-loot.webp', 'art/gem-shade.webp', 'art/ks-lamp.webp', 'art/fx-strongbox.webp', 'art/rw-chest.webp'];
-const vArt = (t) => (t === VT.HOURGLASS ? 'art/ui-md-pause.webp' : VAULT_ART[t]);
+const VAULT_ART = VT.TIERS.map((t) => `art/vt-${t.id}.webp`);
+const vArt = (t) => (t === VT.HOURGLASS ? 'art/vt-hourglass.webp' : VAULT_ART[t]);
 function keyTold(kind, then) {
   const c = camp();
   markSeen('vault:key');
@@ -1520,12 +1529,14 @@ function vaultPlay(b, back) {
   music(THEME.fox || CALM);
   dialog(`
     <div class="vhead"><div class="vturns"><span>Turns</span><b id="vleft">${V.left}</b></div><div class="vworth"><span>Worth</span><b id="vworth">0</b><img src="${gemIcon(6)}" alt=""></div>
-      <div class="vmeter"><span class="vbar"><i id="vbar"></i></span><button id="vlf" class="ghost small" disabled>Light Fingers</button></div></div>
+      <div class="vmeter"><span class="vbar"><i id="vbar"></i></span><button id="vlf" class="ghost small" disabled><img src="art/ab-lightfingers.webp" alt="">Light Fingers</button></div></div>
     <div class="vboard" id="vboard"></div>
     <p class="vhint" id="vhint">Swap two pieces side by side to line up three of a kind.</p>`, 'vaultdlg');
   const bd = $('vboard');
   VS.cell = Math.floor(bd.clientWidth / VT.SIZE);
   bd.style.height = VS.cell * VT.SIZE + 'px';
+  // The vault's stone floor, two shades in a checker, under the pieces.
+  bd.innerHTML = Array.from({ length: VT.SIZE * VT.SIZE }, (_, k) => { const r = Math.floor(k / VT.SIZE), c = k % VT.SIZE; return `<img class="vfloor" src="art/vt-floor${(r + c) % 2 ? '2' : ''}.webp" alt="" style="width:${VS.cell}px;height:${VS.cell}px;transform:translate(${c * VS.cell}px,${r * VS.cell}px)">`; }).join('');
   for (let r = 0; r < VT.SIZE; r++) for (let c = 0; c < VT.SIZE; c++) vTile(V.grid[r][c], r, c);
   vHud();
   bd.addEventListener('pointerdown', vDown);
@@ -1611,7 +1622,7 @@ async function vStep(st, chain) {
       if (g.newT !== undefined) vPos(el, ar, ac);
       el.classList.add('gone'); VS.els.delete(id); setTimeout(() => el.remove(), 260);
     }
-    if (g.newT !== undefined) { const el = VS.els.get(g.id); setTimeout(() => { if (!el) return; vSetKind(el, g.newT); el.classList.remove('grow'); void el.offsetWidth; el.classList.add('grow'); }, 150); best = Math.max(best, g.newT); }
+    if (g.newT !== undefined) { const el = VS.els.get(g.id); setTimeout(() => { if (!el) return; vSetKind(el, g.newT); el.classList.remove('grow'); void el.offsetWidth; el.classList.add('grow'); if (g.newT >= 3) bloom('fx-gleam', el, { size: 0.9 + 0.12 * g.newT, ms: 520 }); }, 150); best = Math.max(best, g.newT); }
     const anchor = VS.els.get(g.id) || $('vboard');
     if (g.t === VT.HOURGLASS) popText(anchor, '+2 turns', 'heal');
     else if (g.cashed) popText(anchor, `Hoard cashed! +${VT.crownsFor(g.cashed)}`, 'freed');
@@ -1629,10 +1640,13 @@ async function vaultTally() {
   const V = VS.V, t = VT.tally(V), c = camp();
   const got = C.awardVault(c, t);
   for (const g of got) if (g.kind === 'crowns') S.crowns += g.n;
+  const deeds = C.checkDeeds(c, { vault: t, best: V.best });
+  for (const d of deeds) S.crowns += d.crowns;
+  got.push(...deeds);
   Save.save(S);
   VS.busy = true;
   const bd = $('vboard');
-  bd.insertAdjacentHTML('afterend', `<div class="vtally" id="vtally"><span>Treasure</span><b id="vpts">0</b></div>`);
+  bd.insertAdjacentHTML('afterend', `<div class="vtally" id="vtally"><img src="art/ic-ledger.webp" alt=""><span>Treasure</span><b id="vpts">0</b></div>`);
   $('vhint').textContent = 'The Fox counts it all up.';
   let pts = 0, k = 0;
   const posOf = (id) => { const m = /translate\((-?\d+(?:\.\d+)?)px, (-?\d+(?:\.\d+)?)px\)/.exec(VS.els.get(id).style.transform); return m ? [Math.round(+m[2] / VS.cell), Math.round(+m[1] / VS.cell)] : [0, 0]; };
@@ -1654,14 +1668,14 @@ async function vaultTally() {
   }
   if (t.bonus) { pts += t.bonus; $('vpts').textContent = pts; popText($('vtally'), `Hoards cashed: +${t.bonus}`, 'freed'); await new Promise((r) => setTimeout(r, 400)); }
   sfx.won();
-  $('vtally').insertAdjacentHTML('beforeend', `<i class="vto">=</i><img src="${gemIcon(6)}" alt=""><b id="vcr">0</b>`);
+  $('vtally').insertAdjacentHTML('beforeend', `<i class="vto">=</i><img src="art/ic-crowns.webp" alt=""><b id="vcr">0</b>`);
   const t0 = performance.now();
   await new Promise((res) => { const tick = (now) => { const q = Math.min(1, (now - t0) / 900); $('vcr').textContent = Math.round(t.crowns * (1 - Math.pow(1 - q, 3))); if (q < 1) requestAnimationFrame(tick); else res(); }; requestAnimationFrame(tick); });
   for (let i = 0; i < 6; i++) setTimeout(() => sfx.coin(), i * 70);
   await new Promise((r) => setTimeout(r, 700));
   const key = got.find((g) => g.kind === 'key');
   dialog(`
-    <img class="laurel" src="art/rw-laurel.webp" alt=""><div class="h big">The vault, counted</div>
+    <img class="laurel" src="art/rw-laurel.webp" alt=""><img class="vdoor" src="art/vt-hoard.webp" alt=""><div class="h big">The vault, counted</div>
     <p>${key ? 'And under the last chest, wrapped in oilcloth: another key. The Fox pockets it without a word.' : 'The Fox locks the vault behind the company, out of habit.'}</p>
     <div class="facts"><span>Treasure <b>${t.points}</b></span><span>Best <b>${VT.TIERS[V.best].name}</b></span><span>Turns earned <b>${V.gained}</b></span></div>
     <div class="rewards"><img class="chest" src="art/rw-chest.webp" alt="">${got.map(rewardLine).join('')}</div><p class="rwtip" id="rwtip">Tap a reward to see what it does.</p>
@@ -1750,6 +1764,14 @@ function levelLine(c, id) {
 }
 // At levels 5 and 10 a hero's ability takes one of two forms: Swift or Ready. The choice is kept for good.
 // The abilities a hero brings: two of three once the third is learned (Eric, 25 Dec), chosen here.
+// The book of deeds: every deed, done or not, with what it pays and how far along it is.
+function deedsTab(c) {
+  const fresh = C.checkDeeds(c, {});
+  if (fresh.length) { for (const d of fresh) S.crowns += d.crowns; Save.save(S); }
+  const n = C.DEEDS.filter((d) => c.deeds[d.id]).length;
+  return `<div class="deeds"><p class="note">Deeds done: <b>${n} of ${C.DEEDS.length}</b>. Each pays once.${fresh.length ? ` Just now: ${fresh.map((f) => C.DEEDS.find((d) => d.id === f.id).name).join(', ')}.` : ''}</p>
+    ${C.DEEDS.map((d) => { const done = !!c.deeds[d.id], cnt = !done && d.count ? d.count(c) : null; return `<div class="deed ${done ? 'done' : ''}"><i class="dk">${done ? '\u2713' : ''}</i><span class="dt"><b>${d.name}</b><span>${d.text}${cnt ? ` <em>${Math.min(cnt[0], cnt[1])} of ${cnt[1]}</em>` : ''}</span></span><span class="dp">${C.payText(d.pay)}</span></div>`; }).join('')}</div>`;
+}
 function kitPanel(c, h, st) {
   const kit = C.kitOf(c, h.id), L = C.heroLevel(c, h.id), learned = L >= C.LEARN_AT;
   const cost = (a) => Math.max(4, a.cost + ((st.costs || {})[a.id] || 0));
@@ -1851,8 +1873,8 @@ function campScreen(back = map, theme = false) {
     <button class="close" id="x" aria-label="Back"></button>
     <div class="h">The camp</div>
     ${purse()}
-    <div class="tabs"><button class="tab ${campTab === 'company' ? 'on' : ''}" data-t="company"><img src="art/md-company.webp" alt="">The company</button><button class="tab ${campTab === 'forge' ? 'on' : ''}" data-t="forge"><img src="art/md-forge.webp" alt="">Erwin\u2019s forge</button></div>
-    <div class="tabbody">${campTab === 'forge' ? forgeTab : sheet}</div>
+    <div class="tabs"><button class="tab ${campTab === 'company' ? 'on' : ''}" data-t="company"><img src="art/md-company.webp" alt="">The company</button><button class="tab ${campTab === 'forge' ? 'on' : ''}" data-t="forge"><img src="art/md-forge.webp" alt="">Erwin\u2019s forge</button><button class="tab ${campTab === 'deeds' ? 'on' : ''}" data-t="deeds"><img src="art/ic-ledger.webp" alt="">Deeds</button></div>
+    <div class="tabbody">${campTab === 'forge' ? forgeTab : campTab === 'deeds' ? deedsTab(c) : sheet}</div>
     ${campPreview ? previewPanel(c, campPreview) : ''}
     <div class="row pinned">${btn('done', 'Back to the road', 'primary gold')}</div>`, 'camp');
   overlay.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => { sfx.pick(); campTab = t.dataset.t; choosing = null; again(); }));
@@ -2041,7 +2063,36 @@ setSpeedLabel();
 document.addEventListener('visibilitychange', () => { if (document.hidden && B && !B.over && !paused) pause(); });
 document.addEventListener('pointerdown', (e) => { if ((abilFor || foeFor) && !e.target.closest('#abil') && !e.target.closest('.hcard') && !e.target.closest('.fcard')) closeAbilities(); });
 
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+// Updates: the new version downloads in the background with its progress shown at the top; once it's all here the
+// game saves and restarts into it, or, in the middle of a battle, waits for the battle to end (Eric, 26 Dec).
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  let waiting = null, reloading = false, lastV = '';
+  const bar = () => $('upd') || (document.body.insertAdjacentHTML('beforeend', '<div id="upd" hidden><span id="updtext"></span><i class="updbar"><i id="updfill"></i></i><button id="updgo" class="primary gold small" hidden>Restart now</button></div>'), $('upd'));
+  const show = (text, pct = null, button = false) => { const el = bar(); el.hidden = false; $('updtext').textContent = text; el.querySelector('.updbar').hidden = pct === null; if (pct !== null) $('updfill').style.width = pct + '%'; $('updgo').hidden = !button; };
+  const inBattle = () => !!(B && !B.over) || !!VS;
+  // Ask the waiting version to take over, and ask again until it does (a message can arrive too early).
+  let asking = 0;
+  const ask = () => navigator.serviceWorker.getRegistration().then((r) => { const w = (r && r.waiting) || waiting; if (w) w.postMessage({ type: 'skip' }); }).catch(() => {});
+  const apply = () => { if (!waiting || reloading || asking) return; if (S) Save.save(S); show('Updating\u2026 your game is saved.', 100); ask(); asking = setInterval(() => (reloading ? clearInterval(asking) : ask()), 1000); };
+  const ready = (w) => { waiting = w; if (inBattle()) show(`Version ${lastV || 'new'} is ready. It will start after this ${VS ? 'vault' : 'battle'}.`, 100, true); else apply(); };
+  navigator.serviceWorker.addEventListener('message', (e) => {
+    const m = e.data || {};
+    if (m.version && m.version !== Bt.VERSION) lastV = m.version;
+    if (m.type === 'progress' && navigator.serviceWorker.controller && m.version !== Bt.VERSION) show(`Downloading version ${m.version}: ${m.done} of ${m.total} files`, Math.round((100 * m.done) / Math.max(1, m.total)));
+  });
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloading || !waiting) return; reloading = true; location.reload(); });
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
+    const watch = (w) => w && w.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) ready(w); });
+    if (reg.waiting && navigator.serviceWorker.controller) ready(reg.waiting);
+    reg.addEventListener('updatefound', () => { if (navigator.serviceWorker.controller) show('A new version is on its way\u2026', 0); watch(reg.installing); });
+    // Look again whenever the game comes back to the front, and every half hour while it's open.
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
+    setInterval(() => reg.update().catch(() => {}), 30 * 60 * 1000);
+    // Once a battle or the vault ends, a waiting update goes in.
+    setInterval(() => { if (waiting && !reloading && !inBattle()) apply(); }, 2000);
+  }).catch(() => {});
+  document.addEventListener('click', (e) => { if (e.target && e.target.id === 'updgo') apply(); });
+}
 // Ask the browser to keep this game's save even when space runs low (it may say no; the save still works).
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 if (params.has('debug')) window.__coo = { get B() { return B; }, Bd, Bt, C, get S() { return S; }, start, title, map, playerMove, get campHero() { return campHero; }, set campHero(v) { campHero = v; }, campScreen, intro, finish, refresh, showFoeActs, resync, vis, get busy() { return busy; },
