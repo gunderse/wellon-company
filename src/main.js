@@ -4,6 +4,7 @@ import * as Bt from './battle.js';
 import { sfx, unlock, music, pauseMusic, setFx, setMusicOn, setVoiceOn, speak, hush } from './sfx.js';
 import * as Save from './save.js';
 import * as C from './campaign.js';
+import * as VT from './vault.js';
 
 const { SIZE, KIND_NAMES, COLOURS, BLADE, WITHER, TIDE, LANTERN } = Bd;
 const LIBRARY_URL = 'https://gunderse.github.io/wellon-library/';
@@ -1193,7 +1194,7 @@ const camp = () => S.camp;
 const seen = (key) => camp().seen.includes(key);
 const markSeen = (key) => { if (!seen(key)) { camp().seen.push(key); Save.save(S); } };
 const CH = C.CHAPTERS[0];
-const purse = () => `<div class="purse2"><span><img src="${gemIcon(6)}" alt="">${S.crowns}</span><span><img src="art/ic-iron.webp" alt="">${camp().iron} Iron</span>${camp().militia ? `<span><img src="art/fg-militia.webp" alt="">${camp().militia} militia</span>` : ''}</div>`;
+const purse = () => `<div class="purse2"><span><img src="${gemIcon(6)}" alt="">${S.crowns}</span><span><img src="art/ic-iron.webp" alt="">${camp().iron} Iron</span>${C.vaultOpen(camp()) && !camp().playtest ? `<span class="${camp().keys >= C.KEYS_FOR_VAULT ? 'keysready' : ''}"><img src="${KEY_ICON}" alt="">${camp().keys} of ${C.KEYS_FOR_VAULT} keys</span>` : ''}${camp().militia ? `<span><img src="art/fg-militia.webp" alt="">${camp().militia} militia</span>` : ''}</div>`;
 
 function title() {
   B = null; vis.clear();
@@ -1222,7 +1223,7 @@ function title() {
   on('begin', () => map());
   on('road', () => { sfx.pick(); intro(C.roadBattle(camp())); });
   on('trial', () => { sfx.pick(); intro(C.trialFor(camp())); });
-  on('vault', () => { sfx.pick(); intro(C.vaultFor(camp())); });
+  on('vault', () => { sfx.pick(); vaultIntro(title); });
   on('howto', () => howto(title));
   on('settings', () => settings(title));
 }
@@ -1287,7 +1288,7 @@ function map(chArg = null) {
       <div class="maphead">${prevCh ? '<button class="chev" id="prevch" aria-label="Chapter before">\u2039</button>' : ''}<div><b>Chapter ${n + 1}</b><span>${ch.name}</span></div>${nextOpen ? '<button class="chev" id="nextch" aria-label="Next chapter">\u203a</button>' : ''}</div>
       ${purse()}
     </div>
-    <div class="row pinned">${next ? btn('go', `Next: ${next.name}`, 'primary gold') : nextOpen ? btn('gonext', `On to chapter ${n + 2}`, 'primary gold') : btn('outro', 'Ouldeon\u2019s ending', 'primary gold')}${C.chapterDone(c, ch) ? btn('bounty', C.jobFor(c, ch) ? 'Bounties and jobs' : 'Bounties', 'ghost') : ''}${btn('camp2', campAlert() ? 'Camp <i class="dot"></i>' : 'Camp', 'ghost')}</div>`, 'map');
+    <div class="row pinned">${next ? btn('go', `Next: ${next.name}`, 'primary gold') : nextOpen ? btn('gonext', `On to chapter ${n + 2}`, 'primary gold') : btn('outro', 'Ouldeon\u2019s ending', 'primary gold')}${C.chapterDone(c, ch) ? btn('bounty', C.jobFor(c, ch) ? 'Bounties and jobs' : 'Bounties', 'ghost') : ''}${c.joined.includes('fox') && c.keys >= C.KEYS_FOR_VAULT ? btn('vaultgo', 'The vault', 'ghost trialbtn') : ''}${btn('camp2', campAlert() ? 'Camp <i class="dot"></i>' : 'Camp', 'ghost')}</div>`, 'map');
   overlay.querySelectorAll('.node[data-b]').forEach((nd) => nd.addEventListener('click', () => { unlock(); sfx.pick(); intro(C.battleById(nd.dataset.b)); }));
   on('go', () => intro(next));
   on('gonext', () => map(nextCh));
@@ -1297,6 +1298,7 @@ function map(chArg = null) {
   on('camp', () => campScreen());
   on('camp2', () => campScreen());
   on('bounty', () => { sfx.pick(); bountyBoard(ch); });
+  on('vaultgo', () => { sfx.pick(); vaultIntro(() => map(ch)); });
   on('x', title);
 }
 
@@ -1331,7 +1333,7 @@ function intro(b, quiet = false) {
     <div class="partyline"><span class="lbl">Front to back${c.joined.length > 1 ? ': tap two heroes to swap places' : ''}</span>${C.lineFor(c, b).map((id, k) => `<button class="hchip swap ${party.includes(id) ? '' : 'rest'}" data-h="${id}"><img src="${Bt.HEROES[id].pic}" alt="">${Bt.HEROES[id].short}${party.includes(id) ? '' : '<i>rests</i>'}</button>`).join('')}</div>
     ${c.grit[b.id] ? `<p class="learned">${gritLine(b, c.grit[b.id])}</p>` : ''}
     ${c.militia > 0 ? `<div class="militia"><img class="mpt" src="art/pt-militia.webp" alt=""><span><b>Militia</b> ${c.militia} freed ${c.militia > 1 ? 'folk wait' : 'person waits'} at the camp. One can come along: 1 more Armor for every hero this battle.</span><span class="step"><button class="ghost small" id="mminus" aria-label="Fewer">\u2212</button><b id="mnum">${Math.min(pendingMilitia, c.militia)}</b><button class="ghost small" id="mplus" aria-label="More">+</button></span></div>` : ''}
-    ${b.road ? `<p class="learned">Mile ${b.road} \u00b7 farthest so far: ${c.road.best ? `mile ${c.road.best}` : 'none yet'}. Pays ${b.iron} Iron and ${b.purse} Crowns.</p>` : b.bounty ? `<p class="learned">Pays ${b.iron} Iron and ${b.purse} Crowns.</p>` : b.vault ? `<p class="learned">${b.ready ? `Pays ${b.iron} Iron and ${b.purse} Crowns, and ${c.charms.includes('crown') && c.charms.includes('blade') ? 'a heavier purse' : 'a charm found nowhere else'}. Winning spends the three keys.` : `Keys found: ${c.keys} of ${C.KEYS_FOR_VAULT}. Won battles sometimes drop one, and a chapter\u2019s boss always does the first time.`}</p>` : b.trial ? `<p class="learned">${b.done ? 'Won today already: a win now pays 10 Crowns. A new Trial comes tomorrow.' : `Pays ${b.iron} Iron and ${b.purse} Crowns${c.trials.last === C.dayBefore(b.trial) ? `, and ${10 * Math.min(4, c.trials.streak)} more for days in a row` : ''}.${c.charms.includes('ember') ? '' : ' The first Trial won also brings the Ember charm.'}`}</p>` : ''}
+    ${b.road ? `<p class="learned">Mile ${b.road} \u00b7 farthest so far: ${c.road.best ? `mile ${c.road.best}` : 'none yet'}. Pays ${b.iron} Iron and ${b.purse} Crowns.</p>` : b.bounty ? `<p class="learned">Pays ${b.iron} Iron and ${b.purse} Crowns.</p>` : b.trial ? `<p class="learned">${b.done ? 'Won today already: a win now pays 10 Crowns. A new Trial comes tomorrow.' : `Pays ${b.iron} Iron and ${b.purse} Crowns${c.trials.last === C.dayBefore(b.trial) ? `, and ${10 * Math.min(4, c.trials.streak)} more for days in a row` : ''}.${c.charms.includes('ember') ? '' : ' The first Trial won also brings the Ember charm.'}`}</p>` : ''}
     <div class="row pinned">${b.vault && !b.ready ? btn('x2', 'Back', 'primary gold') : btn('fight', c.won[b.id] ? 'Fight again' : b.vault ? 'Open the vault' : 'Fight', 'primary gold')}${btn('tocamp', campAlert() ? 'Camp first <i class="dot"></i>' : 'Camp first', 'ghost')}</div>`, 'intro');
   if (!quiet) speak(b.id + '-intro');
   let swapFrom = null;
@@ -1390,7 +1392,7 @@ function start(b, seed = null) {
 // What each reward is for, shown when it's tapped on the victory screen (Eric, 26 Dec).
 function rewardTip(g) {
   const c = camp();
-  if (g.kind === 'key') return `A key to The Fox\u2019s vault. Three open it, from the title screen. You have ${c.keys} of ${C.KEYS_FOR_VAULT}.`;
+  if (g.kind === 'key') return `A key to The Fox\u2019s vault. Three open it, from the map or the title screen. You have ${c.keys} of ${C.KEYS_FOR_VAULT}.`;
   if (g.kind === 'iron') return `Iron, from the battle. Erwin\u2019s forge uses Iron and Crowns to make better weapons and armor. You have ${c.iron} Iron.`;
   if (g.kind === 'crowns') return `Crowns, the battle\u2019s purse, on top of the Crowns picked up on the board. Spend them at Erwin\u2019s forge. You have ${S.crowns}.`;
   if (g.kind === 'level') { const H = Bt.HEROES[g.hero], st = C.heroStats(g.hero, c); return `${H.short} is level ${g.level}: Life ${st.life}, Attack ${st.attack}, Magic ${st.magic}.${g.learned ? ` ${H.short} has learned ${H.abilities.find((a) => a.id === g.learned).name}; choose at the camp which two abilities to bring.` : ''}${g.pick ? ' A choice waits at the camp: how one ability grows.' : ''}`; }
@@ -1404,7 +1406,7 @@ function rewardLine(g) {
   return rewardChip(g).replace('<span class="rw">', `<button class="rw" data-tip="${rewardTip(g).replace(/"/g, '&quot;')}">`).replace(/<\/span>$/, '</button>');
 }
 function rewardChip(g) {
-  if (g.kind === 'key') return `<span class="rw"><img src="art/ic-lock.webp" alt="">+1 vault key</span>`;
+  if (g.kind === 'key') return `<span class="rw"><img src="${KEY_ICON}" alt="">+1 vault key</span>`;
   if (g.kind === 'iron') return `<span class="rw"><img src="art/ic-iron.webp" alt="">+${g.n} Iron</span>`;
   if (g.kind === 'level') return `<span class="rw"><img src="${Bt.HEROES[g.hero].pic}" alt="">${Bt.HEROES[g.hero].short}: level ${g.level}${g.pick ? ', a choice waits at the camp' : ''}</span>`;
   if (g.kind === 'crowns') return `<span class="rw"><img src="art/gem-crown.webp" alt="">+${g.n} Crowns</span>`;
@@ -1415,13 +1417,15 @@ function rewardChip(g) {
   return '';
 }
 
+let keyNote = null;
 function finish() {
+  keyNote = null;
   busy = true; closeAbilities(); cancelPick();
   const won = B.over === 'won', b = B.battle, c = camp();
   const side = !!(b.bounty || b.road || b.trial || b.vault); // a bounty, a mile of the Long Road or a Trial: no tale after it
   const first = won && !side && !c.won[b.id];
   let got = [];
-  if (won) { sfx.won(); S.wins++; S.crowns += B.crowns; got = C.award(c, b); { const k = C.dropKey(c, b, first); if (k) got.push(k); } for (const g of got) if (g.kind === 'crowns') S.crowns += g.n; if (b.boss) music(HORNS); const l = Bt.front(B.heroes); if (l) setTimeout(() => bark(l.id, 'won', true), 700); }
+  if (won) { sfx.won(); S.wins++; S.crowns += B.crowns; got = C.award(c, b); { const k = C.dropKey(c, b, first); if (k) { got.push(k); keyNote = c.keys >= C.KEYS_FOR_VAULT ? 'ready' : !seen('vault:key') ? 'first' : null; } } for (const g of got) if (g.kind === 'crowns') S.crowns += g.n; if (b.boss) music(HORNS); const l = Bt.front(B.heroes); if (l) setTimeout(() => bark(l.id, 'won', true), 700); }
   let kept = null;
   if (!won) { sfx.lost(); S.losses++; kept = C.lose(c, b, B.crowns); S.crowns += kept.crowns; }
   const asides = C.afterBattle(c, { sung: B.sung, freed: B.freed });
@@ -1434,6 +1438,8 @@ function finish() {
   const after = () => {
     // The story goes on after a first win; the chapter's end comes after the boss.
     const ch = C.chapterOf(b);
+    // A key: the first one explains the vault; the third offers to open it now (Eric, 26 Dec).
+    if (keyNote) { const k = keyNote; keyNote = null; return keyTold(k, after); }
     // A charm or keepsake found for the first time is shown, with who could wear it (Eric, 25 Dec).
     const item = newItems.shift();
     if (item) return showFind(item, after);
@@ -1471,6 +1477,201 @@ function finish() {
   // A hero who levelled up gets a moment of their own first (Eric, 25 Dec): fanfare, portrait, stats climbing.
   setTimeout(() => revealLevels(ups, pre, showEnd), 900);
 }
+// ---------- The Fox's vault: a treasure board of its own (Eric, 26 Dec) ----------
+// The pieces' pictures until Prompt 20 is painted: coins drawn from the Crown gem, then other treasure art.
+const KEY_ICON = 'art/ic-lock.webp';
+const VAULT_ART = ['art/gem-crown.webp', 'art/gem-crown.webp', 'art/gem-crown.webp', 'art/fx-loot.webp', 'art/gem-shade.webp', 'art/ks-lamp.webp', 'art/fx-strongbox.webp', 'art/rw-chest.webp'];
+const vArt = (t) => (t === VT.HOURGLASS ? 'art/ui-md-pause.webp' : VAULT_ART[t]);
+function keyTold(kind, then) {
+  const c = camp();
+  markSeen('vault:key');
+  dialog(`
+    <div class="h">${kind === 'ready' ? 'Three keys' : 'A key'}</div>
+    <div class="findhead"><img src="${Bt.HEROES.fox.pic}" alt=""><div><b>${kind === 'ready' ? 'The vault can be opened' : 'A key to The Fox\u2019s vault'}</b><span>${kind === 'ready'
+      ? 'The Fox has all three keys. The vault is a treasure board of its own: match coins into greater treasure, then count it all into Crowns.'
+      : `The Fox turns it over and smiles. Three keys open the vault, a treasure board of its own. Won battles sometimes drop one, and a chapter\u2019s boss always does the first time. You have ${c.keys} of ${C.KEYS_FOR_VAULT}.`}</span></div></div>
+    <div class="row pinned">${kind === 'ready' ? btn('kgo', 'Open the vault now', 'primary gold') + btn('klater', 'Later', 'ghost') : btn('klater', 'Go on', 'primary gold')}</div>`, 'find');
+  on('kgo', () => vaultIntro(then));
+  on('klater', then);
+}
+function vaultIntro(back) {
+  const c = camp(), b = C.vaultFor(c);
+  dialog(`
+    <button class="close" id="x" aria-label="Back"></button>
+    <div class="h">The Fox\u2019s vault</div>
+    <div class="vladder">${VT.TIERS.map((t, i) => `<span title="${t.name}"><img class="vt${i}" src="${vArt(i)}" alt="${t.name}">${i < VT.MAX ? '<i>\u203a</i>' : ''}</span>`).join('')}</div>
+    <p class="said"><img src="${Bt.HEROES.fox.pic}" alt="">Somewhere under the city, a vault nobody has opened in a hundred years. Line up three of a kind and they become one of the next: copper to silver, silver to gold, on up to a hoard.</p>
+    <ul class="vrules">
+      <li><b>${b.turns} turns</b> to start${b.turns > VT.BASE_TURNS ? `, ${b.turns - VT.BASE_TURNS} of them from The Fox\u2019s level and the vaults already opened` : ''}.</li>
+      <li>A match of four or five earns a turn. Three hourglasses in a line earn two.</li>
+      <li>Merges fill The Fox\u2019s meter: full, Light Fingers lifts one piece up a kind.</li>
+      <li>When the turns run out, everything on the board is counted into Crowns, and once in a while The Fox finds another key.</li>
+    </ul>
+    <p class="learned">${b.ready ? `Keys: ${c.keys} of ${C.KEYS_FOR_VAULT}. Opening the vault spends them.` : `Keys: ${c.keys} of ${C.KEYS_FOR_VAULT}. Won battles sometimes drop one, and a chapter\u2019s boss always does the first time.`}</p>
+    <div class="row pinned">${b.ready ? btn('vopen', 'Open the vault', 'primary gold') : btn('vback', 'Back', 'primary gold')}</div>`, 'intro vintro');
+  on('x', back); on('vback', back);
+  on('vopen', () => { if (!C.spendVaultKeys(c)) return; Save.save(S); vaultPlay(b, back); });
+}
+let VS = null;
+function vaultPlay(b, back) {
+  const V = VT.newVault({ seed: (Date.now() % 1e9) | 0, turns: b.turns });
+  VS = { V, b, back, busy: false, lf: false, els: new Map(), cell: 0, sel: null };
+  document.body.dataset.screen = 'vault';
+  music(THEME.fox || CALM);
+  dialog(`
+    <div class="vhead"><div class="vturns"><span>Turns</span><b id="vleft">${V.left}</b></div><div class="vworth"><span>Worth</span><b id="vworth">0</b><img src="${gemIcon(6)}" alt=""></div>
+      <div class="vmeter"><span class="vbar"><i id="vbar"></i></span><button id="vlf" class="ghost small" disabled>Light Fingers</button></div></div>
+    <div class="vboard" id="vboard"></div>
+    <p class="vhint" id="vhint">Swap two pieces side by side to line up three of a kind.</p>`, 'vaultdlg');
+  const bd = $('vboard');
+  VS.cell = Math.floor(bd.clientWidth / VT.SIZE);
+  bd.style.height = VS.cell * VT.SIZE + 'px';
+  for (let r = 0; r < VT.SIZE; r++) for (let c = 0; c < VT.SIZE; c++) vTile(V.grid[r][c], r, c);
+  vHud();
+  bd.addEventListener('pointerdown', vDown);
+  bd.addEventListener('pointerup', vUp);
+  on('vlf', () => { if (VS.V.meter < VT.METER) return; VS.lf = !VS.lf; $('vlf').classList.toggle('on', VS.lf); $('vhint').textContent = VS.lf ? 'Tap a piece: The Fox lifts it up a kind (not a chest or the hoard).' : 'Swap two pieces side by side to line up three of a kind.'; sfx.pick(); });
+}
+function vTile(p, r, c, fromRow = null) {
+  const el = document.createElement('div');
+  el.className = 'vt'; el.dataset.id = p.id;
+  el.innerHTML = `<img class="vt${p.t === VT.HOURGLASS ? 'h' : p.t}" src="${vArt(p.t)}" alt="">`;
+  el.style.width = el.style.height = VS.cell + 'px';
+  vPos(el, fromRow === null ? r : fromRow, c);
+  $('vboard').append(el); VS.els.set(p.id, el);
+  if (fromRow !== null) { void el.offsetWidth; vPos(el, r, c); }
+  return el;
+}
+const vPos = (el, r, c) => { el.style.transform = `translate(${c * VS.cell}px, ${r * VS.cell}px)`; };
+function vSetKind(el, t) { const im = el.querySelector('img'); im.src = vArt(t); im.className = 'vt' + (t === VT.HOURGLASS ? 'h' : t); }
+function vHud() {
+  const V = VS.V, t = VT.tally(V);
+  $('vleft').textContent = V.left; $('vworth').textContent = t.crowns;
+  $('vbar').style.width = `${(100 * V.meter) / VT.METER}%`;
+  $('vlf').disabled = V.meter < VT.METER || V.over; $('vlf').classList.toggle('full', V.meter >= VT.METER);
+  $('vleft').parentNode.classList.toggle('low', V.left <= 3);
+}
+const vCellAt = (e) => { const r = $('vboard').getBoundingClientRect(); const c = Math.floor((e.clientX - r.left) / VS.cell), rr = Math.floor((e.clientY - r.top) / VS.cell); return rr >= 0 && rr < VT.SIZE && c >= 0 && c < VT.SIZE ? [rr, c] : null; };
+function vDown(e) { unlock(); if (!VS || VS.busy) return; const at = vCellAt(e); if (!at) return; VS.down = { at, x: e.clientX, y: e.clientY }; }
+function vUp(e) {
+  if (!VS || VS.busy || !VS.down) return;
+  const d = VS.down; VS.down = null;
+  if (VS.lf) { VS.lf = false; $('vlf').classList.remove('on'); return vLift(d.at); }
+  const dx = e.clientX - d.x, dy = e.clientY - d.y;
+  if (Math.hypot(dx, dy) > VS.cell * 0.35) { const to = Math.abs(dx) > Math.abs(dy) ? [d.at[0], d.at[1] + Math.sign(dx)] : [d.at[0] + Math.sign(dy), d.at[1]]; return vTry(d.at, to); }
+  // Tap one piece, then a neighbour.
+  if (VS.sel && Math.abs(VS.sel[0] - d.at[0]) + Math.abs(VS.sel[1] - d.at[1]) === 1) { const a = VS.sel; vSelect(null); return vTry(a, d.at); }
+  vSelect(VS.sel && VS.sel[0] === d.at[0] && VS.sel[1] === d.at[1] ? null : d.at);
+}
+function vSelect(at) {
+  document.querySelectorAll('.vt.sel').forEach((x) => x.classList.remove('sel'));
+  VS.sel = at; if (at) { const p = VS.V.grid[at[0]][at[1]]; VS.els.get(p.id)?.classList.add('sel'); sfx.pick(); }
+}
+async function vTry(a, b) {
+  if (b[0] < 0 || b[0] >= VT.SIZE || b[1] < 0 || b[1] >= VT.SIZE || VS.V.over) return;
+  VS.busy = true;
+  const V = VS.V, pa = V.grid[a[0]][a[1]], pb = V.grid[b[0]][b[1]], ea = VS.els.get(pa.id), eb = VS.els.get(pb.id);
+  sfx.swap(); vPos(ea, b[0], b[1]); vPos(eb, a[0], a[1]);
+  await wait(170);
+  const res = VT.move(V, a, b);
+  if (!res) { sfx.nope(); vPos(ea, a[0], a[1]); vPos(eb, b[0], b[1]); await wait(170); VS.busy = false; return; }
+  await vPlay(res);
+}
+async function vLift(at) {
+  const V = VS.V, p = V.grid[at[0]][at[1]];
+  const res = VT.lightFingers(V, at[0], at[1]);
+  if (!res) { sfx.nope(); $('vhint').textContent = 'Light Fingers lifts a coin, a purse, a jewel or a goblet.'; return; }
+  VS.busy = true;
+  const el = VS.els.get(p.id); vSetKind(el, res.lifted.t); el.classList.remove('grow'); void el.offsetWidth; el.classList.add('grow');
+  fly('fx-loot', $('vlf'), el, { size: 40, ms: 360, arc: 30 }); sfx.spark();
+  await wait(320);
+  await vPlay(res);
+}
+async function vPlay(res) {
+  let chain = 0;
+  for (const st of res.steps) { chain++; await vStep(st, chain); }
+  if (res.turns) { popText($('vleft').parentNode, `+${res.turns} turn${res.turns > 1 ? 's' : ''}`, 'heal'); sfx.extra(); }
+  if (res.shuffled) { sfx.shuffle(); for (const el of VS.els.values()) el.remove(); VS.els.clear(); const V = VS.V; for (let r = 0; r < VT.SIZE; r++) for (let c = 0; c < VT.SIZE; c++) vTile(V.grid[r][c], r, c, r - VT.SIZE); await wait(380); }
+  vHud();
+  VS.busy = false;
+  if (VS.V.over) { await wait(400); vaultTally(); }
+}
+async function vStep(st, chain) {
+  // Pieces that merge slide into the one they become, then vanish; that one grows into the next kind.
+  const posOf = new Map();
+  for (const [id, el] of VS.els) { const m = /translate\((-?\d+(?:\.\d+)?)px, (-?\d+(?:\.\d+)?)px\)/.exec(el.style.transform); if (m) posOf.set(id, [Math.round(+m[2] / VS.cell), Math.round(+m[1] / VS.cell)]); }
+  const idAt = (r, c) => { for (const [id, p] of posOf) if (p[0] === r && p[1] === c) return id; return null; };
+  let best = 0;
+  for (const g of st.groups) {
+    const [ar, ac] = g.at;
+    for (const [r, c] of g.cells) {
+      const id = idAt(r, c); if (id === null) continue;
+      const el = VS.els.get(id);
+      if (g.newT !== undefined && r === ar && c === ac) continue;
+      if (g.newT !== undefined) vPos(el, ar, ac);
+      el.classList.add('gone'); VS.els.delete(id); setTimeout(() => el.remove(), 260);
+    }
+    if (g.newT !== undefined) { const el = VS.els.get(g.id); setTimeout(() => { if (!el) return; vSetKind(el, g.newT); el.classList.remove('grow'); void el.offsetWidth; el.classList.add('grow'); }, 150); best = Math.max(best, g.newT); }
+    const anchor = VS.els.get(g.id) || $('vboard');
+    if (g.t === VT.HOURGLASS) popText(anchor, '+2 turns', 'heal');
+    else if (g.cashed) popText(anchor, `Hoard cashed! +${VT.crownsFor(g.cashed)}`, 'freed');
+    else if (g.newT >= 4) setTimeout(() => popText(VS.els.get(g.id), VT.TIERS[g.newT].name, 'freed'), 200);
+  }
+  sfx.match(chain, Math.min(6, best));
+  if (best >= 3) sfx.coin();
+  await wait(230);
+  for (const f of st.falls) { const el = VS.els.get(f.id); if (el) vPos(el, f.to[0], f.to[1]); }
+  for (const p of st.spawns) vTile(p, p.r, p.c, p.from);
+  await wait(270);
+}
+// The count: every piece, kind by kind from copper up, flies into the total; then the total turns into Crowns.
+async function vaultTally() {
+  const V = VS.V, t = VT.tally(V), c = camp();
+  const got = C.awardVault(c, t);
+  for (const g of got) if (g.kind === 'crowns') S.crowns += g.n;
+  Save.save(S);
+  VS.busy = true;
+  const bd = $('vboard');
+  bd.insertAdjacentHTML('afterend', `<div class="vtally" id="vtally"><span>Treasure</span><b id="vpts">0</b></div>`);
+  $('vhint').textContent = 'The Fox counts it all up.';
+  let pts = 0, k = 0;
+  const posOf = (id) => { const m = /translate\((-?\d+(?:\.\d+)?)px, (-?\d+(?:\.\d+)?)px\)/.exec(VS.els.get(id).style.transform); return m ? [Math.round(+m[2] / VS.cell), Math.round(+m[1] / VS.cell)] : [0, 0]; };
+  for (let tier = 0; tier <= VT.MAX; tier++) {
+    const pieces = V.grid.flat().filter((p) => p.t === tier);
+    if (!pieces.length) continue;
+    const gap = Math.max(25, Math.min(90, 900 / pieces.length));
+    for (const p of pieces) {
+      const el = VS.els.get(p.id); if (!el) continue;
+      el.classList.add('counted');
+      fly('fx-sparks', el, $('vpts'), { size: 24, ms: 260 });
+      pts += VT.TIERS[tier].value; k++;
+      $('vpts').textContent = pts;
+      if (k % 2 === 0 || tier >= 4) tone2(tier, k);
+      await new Promise((r) => setTimeout(r, gap));
+    }
+    popText($('vtally'), `${VT.TIERS[tier].name}: ${pieces.length}`, tier >= 5 ? 'freed' : 'mana');
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  if (t.bonus) { pts += t.bonus; $('vpts').textContent = pts; popText($('vtally'), `Hoards cashed: +${t.bonus}`, 'freed'); await new Promise((r) => setTimeout(r, 400)); }
+  sfx.won();
+  $('vtally').insertAdjacentHTML('beforeend', `<i class="vto">=</i><img src="${gemIcon(6)}" alt=""><b id="vcr">0</b>`);
+  const t0 = performance.now();
+  await new Promise((res) => { const tick = (now) => { const q = Math.min(1, (now - t0) / 900); $('vcr').textContent = Math.round(t.crowns * (1 - Math.pow(1 - q, 3))); if (q < 1) requestAnimationFrame(tick); else res(); }; requestAnimationFrame(tick); });
+  for (let i = 0; i < 6; i++) setTimeout(() => sfx.coin(), i * 70);
+  await new Promise((r) => setTimeout(r, 700));
+  const key = got.find((g) => g.kind === 'key');
+  dialog(`
+    <img class="laurel" src="art/rw-laurel.webp" alt=""><div class="h big">The vault, counted</div>
+    <p>${key ? 'And under the last chest, wrapped in oilcloth: another key. The Fox pockets it without a word.' : 'The Fox locks the vault behind the company, out of habit.'}</p>
+    <div class="facts"><span>Treasure <b>${t.points}</b></span><span>Best <b>${VT.TIERS[V.best].name}</b></span><span>Turns earned <b>${V.gained}</b></span></div>
+    <div class="rewards"><img class="chest" src="art/rw-chest.webp" alt="">${got.map(rewardLine).join('')}</div><p class="rwtip" id="rwtip">Tap a reward to see what it does.</p>
+    <div class="row pinned">${btn('von', 'Go on', 'primary gold')}</div>`, 'end won');
+  overlay.querySelectorAll('.rw[data-tip]').forEach((x) => { const show = () => { overlay.querySelectorAll('.rw.on').forEach((y) => y.classList.remove('on')); x.classList.add('on'); $('rwtip').textContent = x.dataset.tip; }; x.addEventListener('click', () => { sfx.pick(); show(); }); x.addEventListener('mouseenter', show); });
+  const back = VS.back; VS = null;
+  on('von', back);
+}
+// A rising chime for the count, higher for the greater kinds.
+function tone2(tier, k) { sfx.match(1 + Math.min(6, tier), Math.min(6, Math.floor(k / 6) % 7)); }
 function revealLevels(ups, pre, then) {
   const u = ups.shift();
   if (!u) return then();

@@ -3,6 +3,7 @@
 // here is a draft for Eric, except what the plan tags as canon.
 import { HEROES, FOES, MEMORY_MAX, SONG_MEMORY } from './battle.js';
 import { rng } from './board.js';
+import * as VT from './vault.js';
 
 // ---------- gear ----------
 // Three slots per hero: a weapon Erwin forges at the camp, a charm found on the road, and a keepsake
@@ -499,24 +500,25 @@ export function dropKey(camp, b, first, rand = Math.random) {
 }
 export const vaultOpen = (camp) => camp.joined.includes('fox') && (camp.keys > 0 || camp.vaults > 0 || !!camp.playtest);
 export function vaultFor(camp) {
-  const i = Math.max(0, CHAPTERS.filter((ch) => chapterDone(camp, ch)).length - 1), n = camp.vaults;
-  return {
-    id: 'vault', vault: n + 1, type: 'heist', name: 'The Fox\u2019s vault', foes: ['guard', 'guard'], heist: { locks: 4 + Math.min(2, Math.floor(n / 2)) }, alarmLate: 4,
-    hp: +(1.1 + 0.12 * i + 0.05 * Math.min(n, 6)).toFixed(2), iron: 4 + Math.floor(i / 3), purse: 80 + 15 * i, ready: camp.keys >= KEYS_FOR_VAULT || !!camp.playtest,
-    intro: 'Somewhere under the city, a vault nobody has opened in a hundred years, and The Fox has the keys. Pick every lock before the guards sound the alarm. Win it to keep what\u2019s inside; lose it and the keys are still yours.',
-  };
+  // The vault is its own treasure game now (Eric, 26 Dec): no foes, a set number of turns, merges and a tally.
+  return { id: 'vault', vault: camp.vaults + 1, name: 'The Fox\u2019s vault', ready: camp.keys >= KEYS_FOR_VAULT || !!camp.playtest, turns: VT.startTurns(heroLevel(camp, 'fox'), camp.vaults) };
+}
+// The vault's end: keys spent, the tally's Crowns, a charm from the first two vaults, and rarely another key.
+// Opening it spends the keys at once, so a vault can't be peeked at and left to try again.
+export function spendVaultKeys(camp) {
+  if (camp.keys < KEYS_FOR_VAULT && !camp.playtest) return false;
+  camp.keys = Math.max(0, camp.keys - KEYS_FOR_VAULT); camp.vaults++;
+  return true;
+}
+export function awardVault(camp, result, rand = Math.random) {
+  const got = [{ kind: 'crowns', n: result.crowns }];
+  const charm = VAULT_CHARMS.find((x) => !camp.charms.includes(x));
+  if (charm) { camp.charms.push(charm); got.push({ kind: 'charm', id: charm }); }
+  if (camp.keys < KEYS_MAX && rand() < result.keyChance) { camp.keys++; got.push({ kind: 'key', n: 1 }); }
+  return got;
 }
 export function award(camp, b) {
   // A bounty or a mile of the Long Road pays Iron and Crowns, and moves its own count on.
-  // The Fox's vault: three keys open it, and they are spent only when it's won (a loss keeps them).
-  if (b.vault) {
-    camp.keys = Math.max(0, camp.keys - KEYS_FOR_VAULT); camp.vaults++;
-    camp.iron += b.iron;
-    const got = [{ kind: 'iron', n: b.iron }, { kind: 'crowns', n: b.purse }];
-    const charm = VAULT_CHARMS.find((x) => !camp.charms.includes(x));
-    if (charm) { camp.charms.push(charm); got.push({ kind: 'charm', id: charm }); } else got.push({ kind: 'crowns', n: 60 });
-    return got;
-  }
   // Today's Trial pays once a day; days in a row pay a little more, and the first one ever brings the Ember charm.
   if (b.trial) {
     const t = camp.trials;

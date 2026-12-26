@@ -826,3 +826,44 @@ button.rw.on { box-shadow: inset 0 0 0 2px #ffe08a, 0 0 12px rgba(255, 214, 120,
 .fcard.freed > :not(.fallen) { filter: sepia(0.5) brightness(0.7); }
 /* On the other side's turn only those still standing dim, and only a little. */
 body[data-turn="foe"] #heroes .hcard.down { filter: none; }
+/* v0.20: The Fox's vault, a treasure board of its own. */
+.dlg.vaultdlg { width: min(520px, 100%); display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
+.vhead { display: flex; align-items: center; gap: 10px; justify-content: space-between; }
+.vturns, .vworth { display: flex; flex-direction: column; align-items: center; background: rgba(20, 12, 6, 0.6); border-radius: 12px; padding: 4px 12px; box-shadow: inset 0 0 0 1.5px #c9a24a; min-width: 70px; position: relative; }
+.vturns span, .vworth span { font-size: 11px; color: var(--muted); }
+.vturns b, .vworth b { font-family: Lilita, sans-serif; font-weight: 400; font-size: 26px; color: #ffe08a; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.vworth { flex-direction: row; flex-wrap: wrap; justify-content: center; gap: 0 4px; } .vworth span { width: 100%; text-align: center; } .vworth img { width: 22px; height: 22px; }
+.vturns.low { box-shadow: inset 0 0 0 2px #e05a3c, 0 0 12px rgba(224, 90, 60, 0.6); } .vturns.low b { color: #ffb08a; }
+.vmeter { flex: 1; display: flex; flex-direction: column; gap: 4px; align-items: stretch; min-width: 0; }
+.vbar { height: 10px; border-radius: 5px; background: rgba(0, 0, 0, 0.45); box-shadow: inset 0 0 0 1px #6b5a40; overflow: hidden; }
+.vbar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #6a3ea8, #b98cff); transition: width .3s; }
+#vlf.full { box-shadow: inset 0 0 0 2px #b98cff, 0 0 12px rgba(185, 140, 255, 0.7); color: #e6d6ff; animation: pickglow 1.1s ease-in-out infinite; }
+#vlf.on { background: #4a2a7a; color: #fff; }
+.vboard { position: relative; width: 100%; max-width: min(100%, calc(100vh - 260px)); margin: 0 auto; border-radius: 12px; background: repeating-conic-gradient(rgba(60, 40, 20, 0.55) 0 25%, rgba(40, 26, 12, 0.55) 0 50%) 0 0 / calc(200% / 7) calc(200% / 7); box-shadow: inset 0 0 0 3px #8a6a2a, 0 4px 14px rgba(0,0,0,0.6); touch-action: none; overflow: hidden; }
+.vt { position: absolute; left: 0; top: 0; display: grid; place-items: center; transition: transform .22s cubic-bezier(.3, .7, .4, 1), opacity .24s; }
+.vt img { width: 82%; height: 82%; object-fit: contain; filter: drop-shadow(0 2px 3px rgba(0,0,0,0.6)); pointer-events: none; }
+.vt img.vt0 { filter: sepia(1) saturate(3.2) hue-rotate(-38deg) brightness(0.58) contrast(1.2) drop-shadow(0 2px 3px rgba(0,0,0,0.6)); width: 58%; height: 58%; }
+.vt img.vt1 { filter: grayscale(1) brightness(1.25) contrast(1.1) drop-shadow(0 2px 3px rgba(0,0,0,0.6)); width: 70%; height: 70%; }
+.vt img.vt2 { width: 78%; height: 78%; }
+.vt img.vt6, .vt img.vt7 { width: 92%; height: 92%; filter: drop-shadow(0 0 6px rgba(255, 214, 120, 0.8)) drop-shadow(0 2px 3px rgba(0,0,0,0.6)); }
+.vt img.vth { width: 64%; height: 64%; filter: drop-shadow(0 0 5px rgba(140, 200, 255, 0.9)); }
+.vt.sel { z-index: 2; } .vt.sel img { transform: scale(1.12); filter: drop-shadow(0 0 7px #ffe08a); }
+.vt.gone { opacity: 0; } .vt.gone img { transform: scale(0.4); transition: transform .24s; }
+.vt.grow img { animation: vgrow .42s cubic-bezier(.2, 1.7, .4, 1); }
+@keyframes vgrow { 0% { transform: scale(0.5); filter: brightness(2.2); } 60% { transform: scale(1.25); } 100% { transform: scale(1); } }
+.vt.counted { opacity: 0.25; transition: opacity .3s; } .vt.counted img { transform: scale(0.8); transition: transform .3s; }
+.vhint { margin: 0; font-size: 12.5px; color: var(--muted); text-align: center; min-height: 1.3em; }
+.vtally { display: flex; align-items: center; justify-content: center; gap: 8px; background: rgba(20, 12, 6, 0.7); border-radius: 14px; padding: 6px 12px; box-shadow: inset 0 0 0 2px #c9a24a, 0 0 18px rgba(255, 210, 110, 0.4); position: relative; }
+.vtally span { font-size: 12px; color: var(--muted); }
+.vtally b { font-family: Lilita, sans-serif; font-weight: 400; font-size: 28px; color: #ffe08a; font-variant-numeric: tabular-nums; }
+.vtally .vto { font-style: normal; font-size: 22px; color: var(--muted); } .vtally img { width: 26px; height: 26px; }
+.vladder { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; align-items: center; }
+.vladder span { display: inline-flex; align-items: center; } .vladder img { width: 34px; height: 34px; object-fit: contain; }
+.vladder img.vt0 { filter: sepia(1) saturate(3.2) hue-rotate(-38deg) brightness(0.58) contrast(1.2); width: 26px; } .vladder img.vt1 { filter: grayscale(1) brightness(1.25); width: 30px; }
+.vladder i { font-style: normal; color: var(--muted); margin: 0 1px; }
+.vrules { margin: 0; padding-left: 18px; text-align: left; font-size: 13px; line-height: 1.4; color: var(--ink); display: flex; flex-direction: column; gap: 3px; }
+.purse2 .keysready { box-shadow: inset 0 0 0 1.5px #ffe08a, 0 0 10px rgba(255, 214, 120, 0.6); }
+@media (max-height: 560px) and (orientation: landscape) {
+  .dlg.vaultdlg { width: min(760px, 100%); display: grid; grid-template-columns: 1fr auto; grid-template-areas: "head board" "hint board" "tally board"; align-items: start; column-gap: 14px; }
+  .vhead { grid-area: head; flex-direction: column; align-items: stretch; } .vboard { grid-area: board; width: calc(100vh - 120px); max-width: none; } .vhint { grid-area: hint; } .vtally { grid-area: tally; flex-wrap: wrap; }
+}
