@@ -1283,7 +1283,7 @@ function map(chArg = null) {
       <div class="maphead">${prevCh ? '<button class="chev" id="prevch" aria-label="Chapter before">\u2039</button>' : ''}<div><b>Chapter ${n + 1}</b><span>${ch.name}</span></div>${nextOpen ? '<button class="chev" id="nextch" aria-label="Next chapter">\u203a</button>' : ''}</div>
       ${purse()}
     </div>
-    <div class="row pinned">${next ? btn('go', `Next: ${next.name}`, 'primary gold') : nextOpen ? btn('gonext', `On to chapter ${n + 2}`, 'primary gold') : btn('outro', 'Ouldeon\u2019s ending', 'primary gold')}${C.chapterDone(c, ch) ? btn('bounty', 'Bounties', 'ghost') : ''}${btn('camp2', campAlert() ? 'Camp <i class="dot"></i>' : 'Camp', 'ghost')}</div>`, 'map');
+    <div class="row pinned">${next ? btn('go', `Next: ${next.name}`, 'primary gold') : nextOpen ? btn('gonext', `On to chapter ${n + 2}`, 'primary gold') : btn('outro', 'Ouldeon\u2019s ending', 'primary gold')}${C.chapterDone(c, ch) ? btn('bounty', C.jobFor(c, ch) ? 'Bounties and jobs' : 'Bounties', 'ghost') : ''}${btn('camp2', campAlert() ? 'Camp <i class="dot"></i>' : 'Camp', 'ghost')}</div>`, 'map');
   overlay.querySelectorAll('.node[data-b]').forEach((nd) => nd.addEventListener('click', () => { unlock(); sfx.pick(); intro(C.battleById(nd.dataset.b)); }));
   on('go', () => intro(next));
   on('gonext', () => map(nextCh));
@@ -1302,9 +1302,9 @@ function bountyBoard(ch) {
   dialog(`
     <button class="close" id="x" aria-label="Back to the map"></button>
     <div class="h">Bounty board</div>
-    <p class="said"><img src="art/pt-ouldeon.webp" alt="">Every place has its loose ends. These fights don't change the tale, but they pay, and each one won makes the next a little harder.</p>
+    <p class="said"><img src="art/pt-ouldeon.webp" alt="">Every place has its loose ends. These fights${list.some((b) => b.job) ? ', and the jobs for The Fox and Pike,' : ''} don't change the tale, but they pay, and each one won makes the next a little harder.</p>
     <div class="bounties">${list.map((b) => `<button class="bounty" data-b="${b.id}">
-      <span class="bpics">${b.foes.map((id) => `<img src="${Bt.FOES[id].pic}" alt="">`).join('')}</span>
+      <span class="bpics">${b.job === 'forgery' ? `<img src="${Bt.HEROES.pike.pic}" alt="">${Object.keys(b.goal.need).map((k) => `<img class="gm" src="${gemIcon(+k)}" alt="">`).join('')}` : b.job === 'heist' ? `<img src="${Bt.HEROES.fox.pic}" alt=""><img class="gm" src="art/ic-lock.webp" alt=""><img src="${Bt.FOES.guard.pic}" alt="">` : b.foes.map((id) => `<img src="${Bt.FOES[id].pic}" alt="">`).join('')}</span>
       <span class="btext"><b>${b.name}</b><span><img src="art/ic-iron.webp" alt="">${b.iron} Iron \u00b7 <img src="art/gem-crown.webp" alt="">${b.purse} Crowns</span></span></button>`).join('')}</div>
     <p class="learned">Bounties won here: ${c.bounties[ch.id] || 0}</p>`, 'intro bountybox');
   overlay.querySelectorAll('.bounty').forEach((x) => x.addEventListener('click', () => { unlock(); sfx.pick(); intro(list.find((b) => b.id === x.dataset.b)); }));
@@ -1382,7 +1382,22 @@ function start(b, seed = null) {
   Promise.all(jobs).then(() => { resync(); busy = false; banner(b.boss ? b.name : militia ? `Militia: +${militia} Armor` : 'Your move'); idle(); refresh(); });
 }
 
+// What each reward is for, shown when it's tapped on the victory screen (Eric, 26 Dec).
+function rewardTip(g) {
+  const c = camp();
+  if (g.kind === 'iron') return `Iron, from the battle. Erwin\u2019s forge uses Iron and Crowns to make better weapons and armor. You have ${c.iron} Iron.`;
+  if (g.kind === 'crowns') return `Crowns, the battle\u2019s purse, on top of the Crowns picked up on the board. Spend them at Erwin\u2019s forge. You have ${S.crowns}.`;
+  if (g.kind === 'level') { const H = Bt.HEROES[g.hero], st = C.heroStats(g.hero, c); return `${H.short} is level ${g.level}: Life ${st.life}, Attack ${st.attack}, Magic ${st.magic}.${g.learned ? ` ${H.short} has learned ${H.abilities.find((a) => a.id === g.learned).name}; choose at the camp which two abilities to bring.` : ''}${g.pick ? ' A choice waits at the camp: how one ability grows.' : ''}`; }
+  if (g.kind === 'charm') return `${C.CHARMS[g.id].name}: ${C.CHARMS[g.id].text} Each hero wears one charm; put it on at the camp.`;
+  if (g.kind === 'keepsake') return `${C.KEEPSAKES[g.id].name}: ${C.KEEPSAKES[g.id].text} Each hero carries one keepsake; give it at the camp.`;
+  if (g.kind === 'militia') return `Freed folk who came to the camp. Before a battle, one can go along: 1 more Armor for every hero. ${c.militia} wait at the camp.`;
+  if (g.kind === 'hero') return `${Bt.HEROES[g.id].name} joins the company. Four fight at a time; set the line at the camp.`;
+  return '';
+}
 function rewardLine(g) {
+  return rewardChip(g).replace('<span class="rw">', `<button class="rw" data-tip="${rewardTip(g).replace(/"/g, '&quot;')}">`).replace(/<\/span>$/, '</button>');
+}
+function rewardChip(g) {
   if (g.kind === 'iron') return `<span class="rw"><img src="art/ic-iron.webp" alt="">+${g.n} Iron</span>`;
   if (g.kind === 'level') return `<span class="rw"><img src="${Bt.HEROES[g.hero].pic}" alt="">${Bt.HEROES[g.hero].short}: level ${g.level}${g.pick ? ', a choice waits at the camp' : ''}</span>`;
   if (g.kind === 'crowns') return `<span class="rw"><img src="art/gem-crown.webp" alt="">+${g.n} Crowns</span>`;
@@ -1435,10 +1450,11 @@ function finish() {
         : 'The company falls back to the camp to mend. Nothing is lost but the time.'}</p>
       ${kept ? `<p class="learned">${kept.crowns ? `You keep ${kept.crowns} of the Crowns you picked up. ` : ''}${kept.learned ? `Next time: ${gritLine(b, kept.grit)}` : kept.grit ? `${gritLine(b, kept.grit)} That is as far as it goes.` : ''}</p>` : ''}
       <div class="facts"><span>Moves <b>${B.turns}</b></span>${B.freed ? `<span>Freed <b>${B.freed}</b></span>` : ''}${won ? `<span>Crowns <b>+${B.crowns}</b></span>` : kept && kept.crowns ? `<span>Crowns kept <b>+${kept.crowns}</b></span>` : ''}<span>Standing <b>${standing} of ${B.heroes.length}</b></span></div>
-      ${B.freed ? (got.push({ kind: 'militia', n: B.freed }), '') : ''}${got.length ? `<div class="rewards"><img class="chest" src="art/rw-chest.webp" alt="">${got.map(rewardLine).join('')}</div>` : ''}
+      ${B.freed ? (got.push({ kind: 'militia', n: B.freed }), '') : ''}${got.length ? `<div class="rewards"><img class="chest" src="art/rw-chest.webp" alt="">${got.map(rewardLine).join('')}</div><p class="rwtip" id="rwtip">Tap a reward to see what it does.</p>` : ''}
       <div class="row pinned">${won ? btn('on', b.road ? `On to mile ${b.road + 1}` : 'Go on', 'primary gold') : btn('again', b.road ? 'Walk it again' : 'Try again', 'primary gold')}${won ? '' : btn('camp', 'Camp', 'ghost')}${b.road ? '' : btn('replay', 'Same board again', 'ghost')}</div>
       <div class="row small">${btn('tomap', 'Map', 'ghost')}</div>`, 'end ' + (won ? 'won' : 'lost'));
     const seed = B.seed;
+    overlay.querySelectorAll('.rw[data-tip]').forEach((x) => { const show = () => { overlay.querySelectorAll('.rw.on').forEach((y) => y.classList.remove('on')); x.classList.add('on'); $('rwtip').textContent = x.dataset.tip; }; x.addEventListener('click', () => { sfx.pick(); show(); }); x.addEventListener('mouseenter', show); });
     on('on', after);
     on('again', () => start(b.road ? C.roadBattle(c) : b));
     on('camp', () => campScreen(() => intro(b.road ? C.roadBattle(c) : b)));

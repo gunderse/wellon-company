@@ -221,7 +221,7 @@ export const CHAPTERS = [
       { id: 'c5b4', name: 'The Keepers\u2019 gate', foes: ['golem', 'farmhand', 'dockhand'], at: [88, 38], iron: 5, hp: 1.35, keepsake: 'teatin',
         intro: 'Stone at the gate, and the taken pressing up behind it.',
         after: 'Keeper Gerren poured tea for everyone, and gave Erwin the tin with a nod that meant keep it.' },
-      { id: 'c5b5', name: 'The captain of the taken', foes: ['captain', 'farmhand'], at: [50, 25], iron: 7, boss: true,
+      { id: 'c5b5', name: 'The captain of the taken', foes: ['captain', 'farmhand'], at: [50, 25], iron: 7, boss: true, hp: 1.15,
         won: 'The captain kneels in the gate, and the taken behind him stand still.',
         intro: 'The one who leads them up the hill. Every few turns he calls another of the taken to the line. The light shines upon us today.',
         after: '' },
@@ -252,7 +252,7 @@ export const CHAPTERS = [
       { id: 'c6b4', name: 'The lamp room', foes: ['farmhand', 'farmhand', 'rockgolem'], at: [78, 46], iron: 6, hp: 1.9, guest: 'alance', keepsake: 'lamp',
         intro: 'Miners, taken by the Wither down in the dark, and a golem driving them. With Simonus in the line, the miners can be freed.',
         after: 'The freed miners gave the company a lamp from the lamp room, the one that had never once gone out.' },
-      { id: 'c6b5', name: 'The Old Stone', foes: ['oldstone', 'rockgolem'], at: [53, 23], iron: 8, boss: true, hp: 1.7, guest: 'alance',
+      { id: 'c6b5', name: 'The Old Stone', foes: ['oldstone', 'rockgolem'], at: [53, 23], iron: 8, boss: true, hp: 1.85, guest: 'alance',
         won: 'The Old Stone breaks apart in the deepest gallery, and the mine falls quiet.',
         intro: 'At the bottom of the deep seam waits the oldest golem of all. It drops stone, it shakes the whole company, and it strikes hard. The light shines upon us today.',
         after: '' },
@@ -283,7 +283,7 @@ export const CHAPTERS = [
       { id: 'c7b4', name: 'The Ward-Stone', type: 'siege', foes: ['seer', 'seer', 'skirmisher'], at: [80, 47], iron: 7, hp: 1.25, startWither: 18, grow: 4, keepsake: 'wardchip',
         intro: 'The Augers have reached the courtyard and are greying the ground around the Ward-Stone itself.',
         after: 'A chip had broken from the Ward-Stone in the fighting. Eryss pressed it into Erwin\u2019s hand. \u201cIt still remembers what it\u2019s for,\u201d she said.' },
-      { id: 'c7b5', name: 'The Siege-Seer', type: 'siege', foes: ['siegeseer', 'skirmisher'], at: [62, 22], iron: 9, boss: true, hp: 1.3, startWither: 12, grow: 4,
+      { id: 'c7b5', name: 'The Siege-Seer', type: 'siege', foes: ['siegeseer', 'skirmisher'], at: [62, 22], iron: 9, boss: true, hp: 1.45, startWither: 12, grow: 4,
         won: 'The Siege-Seer falls on the causeway, and the grey on the rock begins to go back down.',
         intro: 'The old seer who leads the siege. Ash, a grey tide, and talons. The light shines upon us today.',
         after: '' },
@@ -342,11 +342,11 @@ export const CHAPTERS = [
       { id: 'c9b3', name: 'The seers\u2019 ring', type: 'siege', foes: ['seer', 'skirmisher', 'mender'], at: [64, 76], iron: 10, hp: 0.75, startWither: 16, grow: 5, guest: 'sorsha',
         intro: 'Seers keeping the grey thick around Dreid\u2019s camp, with a mender behind them. Sorsha of House Sorren walks with you, a healer in emerald-edged plate with seeds where a sword would hang. Her Larchbloom mends the company and plants the grey back into Oak.',
         after: 'Through the thinning grey the company could see a light ahead: gold, and cold.' },
-      { id: 'c9b4', name: 'Dreid', foes: ['dreid'], at: [79, 46], iron: 12, boss: true, hp: 1.2, guest: 'ouldeon',
+      { id: 'c9b4', name: 'Dreid', foes: ['dreid'], at: [79, 46], iron: 12, boss: true, hp: 1.3, guest: 'ouldeon',
         won: 'Dreid\u2019s cloak hangs in rags, and Dreid falls back into the grey toward something very large.',
         intro: 'Dreid, in a cloak of gold that turns every Blade. Match five Lantern gems to tear it for three foe turns. Abilities strike through it, and Blades bite deeper while it hangs torn. Ouldeon has left his chair for this one.',
         after: 'The ground began to shake, slowly, the way it does when something is walking that should not be able to.' },
-      { id: 'c9b5', name: 'Vile', foes: ['vile'], at: [50, 26], iron: 15, boss: true, hp: 1.4, guest: 'alance',
+      { id: 'c9b5', name: 'Vile', foes: ['vile'], at: [50, 26], iron: 15, boss: true, hp: 1.55, guest: 'alance',
         won: 'Vile is driven off, back into the grey, and Dreid with it. The Wither front breaks.',
         intro: 'Vile, in hydrium armor eight points thick. Every three Tide gems matched crack a point of it. Alance has come to help. Vile cannot be killed tonight, only driven off. The light shines upon us today.',
         after: '' },
@@ -478,6 +478,7 @@ export function lineFor(camp, b) {
 export const partyFor = (camp, b) => lineFor(camp, b).slice(0, 4);
 
 // What a won battle gives. Returns the list of rewards, for the screen; changes `camp`.
+export const bossPurse = (i) => 50 + 20 * i;
 export function award(camp, b) {
   // A bounty or a mile of the Long Road pays Iron and Crowns, and moves its own count on.
   // Today's Trial pays once a day; days in a row pay a little more, and the first one ever brings the Ember charm.
@@ -502,6 +503,8 @@ export function award(camp, b) {
   const got = [];
   const iron = first ? b.iron : 1;
   camp.iron += iron; got.push({ kind: 'iron', n: iron });
+  // A chapter's boss pays a good purse of Crowns (Eric, 26 Dec), more in later chapters; less to beat it again.
+  if (b.boss) { const i = Math.max(0, CHAPTERS.indexOf(chapterOf(b))); got.push({ kind: 'crowns', n: first ? bossPurse(i) : 15 + 5 * i }); }
   if (first && b.charm && !camp.charms.includes(b.charm)) { camp.charms.push(b.charm); got.push({ kind: 'charm', id: b.charm }); }
   if (first && b.keepsake && !camp.keepsakes.includes(b.keepsake)) { camp.keepsakes.push(b.keepsake); got.push({ kind: 'keepsake', id: b.keepsake }); }
   if (first && b.joins && !camp.joined.includes(b.joins)) {
@@ -592,7 +595,7 @@ export function bountiesFor(camp, ch) {
   if (!pool.length) return [];
   const hp = fights.length ? fights.reduce((a, b) => a + (b.hp || 1), 0) / fights.length : 1;
   const won = camp.bounties[ch.id] || 0, i = CHAPTERS.indexOf(ch);
-  return [0, 1].map((j) => {
+  const list = [0, 1].map((j) => {
     const n = won + j, r = rng(hashId(ch.id) + n * 7919);
     const foes = Array.from({ length: 3 }, () => pick(pool, r));
     return {
@@ -601,6 +604,28 @@ export function bountiesFor(camp, ch) {
       intro: `Posted by ${pick(BOUNTY_WHO, r)}: ${pick(BOUNTY_WHAT, r)}. Win it for Iron and Crowns; the tale waits for no one here.`,
     };
   });
+  const job = jobFor(camp, ch, won);
+  return job ? [...list, job] : list;
+}
+// A job: a heist for The Fox or a forgery for Pike, to play again once the chapters that teach them are done
+// (Eric, 26 Dec, asked how to get back to the heists). From chapter 3 on, every finished chapter posts one,
+// heists and forgeries in turn; each won makes the next a little harder. The plan's draft.
+const JOB_HEISTS = ['A merchant\u2019s strongbox', 'The tax collector\u2019s chest', 'A lord\u2019s cellar', 'The magistrate\u2019s safe'];
+const JOB_FORGERIES = ['Travel papers', 'A toll pass', 'A pardon, signed and sealed', 'A ship\u2019s manifest'];
+export function jobFor(camp, ch, won = camp.bounties[ch.id] || 0) {
+  const i = CHAPTERS.indexOf(ch);
+  if (i < 2 || !chapterDone(camp, ch) || !camp.joined.includes(i % 2 ? 'fox' : 'pike')) return null;
+  const n = won, r = rng(hashId(ch.id + 'job') + n * 7919), k = Math.min(Math.floor(n / 2), 4);
+  const base = { id: `${ch.id}x2`, bounty: ch.id, n, iron: BOUNTY_IRON + Math.floor(i / 3), purse: 30 + 8 * i + 5 * k };
+  if (i % 2) {
+    const guards = 2 + (k >= 2 ? 1 : 0);
+    return { ...base, type: 'heist', job: 'heist', name: `Job: ${pick(JOB_HEISTS, r)}`, foes: Array.from({ length: guards }, () => 'guard'), heist: { locks: 3 + Math.floor(k / 2) }, hp: +(1 + 0.1 * i + 0.06 * k).toFixed(2),
+      intro: `A job for The Fox: pick ${3 + Math.floor(k / 2)} strongbox locks before a guard sounds the alarm. Fine Print and Light Fingers put the alarm off.` };
+  }
+  const cols = [0, 1, 2, 3, 4].sort(() => r() - 0.5).slice(0, 2 + (k >= 3 ? 1 : 0));
+  const need = Object.fromEntries(cols.map((c, j) => [c, 12 + 2 * k - 3 * j + Math.floor(i / 2)]));
+  return { ...base, type: 'forgery', job: 'forgery', name: `Job: ${pick(JOB_FORGERIES, r)}`, goal: { need, moves: 18 },
+    intro: 'A job for Pike: match the gems the forgery needs before the moves run out. No foes, and every move counts.' };
 }
 // ---------- Today's Trial ----------
 // One battle a day, the same for everyone on that day, with a twist on the rules (the plan's draft, Eric 25 Dec:
