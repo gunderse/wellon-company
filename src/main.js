@@ -2035,7 +2035,6 @@ function campScreen(back = map, theme = false) {
       ${kitPanel(c, h, st)}
     </section><section class="cgear">
       ${slotsHtml}
-      ${campDetail(c, campHero, sel)}
       ${satchel}
     </section></div></div>`;
   const kept = keepScroll();
@@ -2044,15 +2043,17 @@ function campScreen(back = map, theme = false) {
     <div class="h">The camp</div>
     ${purse()}${C.vaultOpen(c) ? `<button id="campvault" class="ghost small cvault ${C.vaultFor(c).ready ? 'ready' : ''}"><img src="art/ic-vault.webp" alt="">The vault heist${C.vaultFor(c).ready ? '' : ` \u00b7 ${c.keys} of ${C.KEYS_FOR_VAULT} keys`}</button>` : ''}
     <div class="tabs"><button class="tab ${campTab === 'company' ? 'on' : ''}" data-t="company"><img src="art/md-company.webp" alt=""><span class="tl">The company</span><span class="ts">Party</span></button><button class="tab ${campTab === 'forge' ? 'on' : ''}" data-t="forge"><img src="art/md-forge.webp" alt=""><span class="tl">Erwin\u2019s forge</span><span class="ts">Forge</span></button><button class="tab ${campTab === 'deeds' ? 'on' : ''}" data-t="deeds"><img src="art/ic-ledger.webp" alt="">Deeds</button></div>
-    <div class="tabbody">${campTab === 'forge' ? `<div class="fdetail">${campDetail(c, campHero, sel)}</div>` + forgeTab : campTab === 'deeds' ? deedsTab(c) : sheet}</div>
+    <div class="tabbody">${campTab === 'forge' ? forgeTab : campTab === 'deeds' ? deedsTab(c) : sheet}</div>
     <div class="row pinned">${btn('done', 'Back to the road', 'primary gold')}</div>`, 'camp' + (kept.same ? ' still' : ''));
   kept.put();
   overlay.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => { sfx.pick(); campTab = t.dataset.t; campSel = null; again(); }));
   // The forge tab: each piece shows what it would do in the box at the top before anything is spent.
-  overlay.querySelectorAll('.forge').forEach((f) => f.addEventListener('click', () => { sfx.pick(); campHero = f.dataset.h; campSel = { hero: f.dataset.h, slot: f.dataset.s }; again(); }));
+  overlay.querySelectorAll('.forge').forEach((f) => f.addEventListener('click', () => { sfx.pick(); forgeAsk(c, f.dataset.h, f.dataset.s, again); }));
   // A slot or an item: show it in the box; Forge, Wear and Take off act from there, and the screen stays put.
-  overlay.querySelectorAll('.cslot').forEach((x) => x.addEventListener('click', () => { sfx.pick(); const slot = x.dataset.slot; campSel = { hero: campHero, slot, x: (slot === 'charm' || slot === 'keepsake') ? g[slot] || null : undefined }; again(); }));
-  overlay.querySelectorAll('.citem').forEach((x) => x.addEventListener('click', () => { sfx.pick(); campSel = { hero: campHero, slot: x.dataset.slot, x: x.dataset.x }; again(); }));
+  // Eric, 27 Dec: forging asks "are you sure" in a small summary, and a charm or keepsake slot opens a list of
+  // what could go there, each with what it would change.
+  overlay.querySelectorAll('.cslot').forEach((x) => x.addEventListener('click', () => { sfx.pick(); const slot = x.dataset.slot; if (slot === 'weapon' || slot === 'armor') forgeAsk(c, campHero, slot, again); else wearAsk(c, campHero, slot, null, again); }));
+  overlay.querySelectorAll('.citem').forEach((x) => x.addEventListener('click', () => { sfx.pick(); wearAsk(c, campHero, x.dataset.slot, x.dataset.x, again); }));
   on('cdforge', () => { const p = campSel; const spent = C.forge(c, S.crowns, p.hero, p.slot); if (spent) { S.crowns -= spent; sfx.ember(); Save.save(S); } again(); });
   on('cdwear', () => { const p = campSel; if (C.wear(c, p.hero, p.slot, p.x)) { sfx.ember(); Save.save(S); } again(); });
   on('cdoff', () => { const p = campSel; C.wear(c, p.hero, p.slot, null); sfx.pick(); Save.save(S); again(); });
@@ -2102,6 +2103,64 @@ function keepScroll() {
   return { same, put: () => { if (!same) return; const els = [...overlay.querySelectorAll('.dlg.camp .tabbody, .dlg.camp .citems, .dlg.camp .frows')]; els.forEach((e, i) => { if (tops[i] !== undefined) e.scrollTop = tops[i]; }); } };
 }
 // The box under the gear: what the chosen piece or item does for this hero, and the one button to act on it.
+// A small dialog over the camp, with its own backdrop; the camp stays where it was underneath.
+function campModal(html, cls = '') {
+  campModalOff();
+  overlay.insertAdjacentHTML('beforeend', `<div class="cmodal" id="cmodal"><div class="cmcard ${cls}" role="dialog" aria-modal="true">${html}</div></div>`);
+  const m = $('cmodal');
+  m.addEventListener('click', (e) => { if (e.target === m) { sfx.pick(); campModalOff(); } });
+  requestAnimationFrame(() => m.classList.add('in'));
+  return m;
+}
+function campModalOff() { const m = $('cmodal'); if (m) m.remove(); }
+const diffChips = (before, after) => { const d = statChanges(before, after); return `<div class="pvdiff">${d.length ? d.map((x) => `<span class="${x.to < x.from ? 'down' : 'up'}">${x.label} ${x.from}<i>\u2192</i>${x.to}</span>`).join('') : '<span class="same">No change to the numbers</span>'}</div>`; };
+const costChips = (cost, c) => `<span class="cmcost"><span class="${cost.crowns > S.crowns ? 'short' : ''}"><img src="${gemIcon(6)}" alt="">${cost.crowns} Crowns</span><span class="${cost.iron > c.iron ? 'short' : ''}"><img src="art/ic-iron.webp" alt="">${cost.iron} Iron</span></span>`;
+// Forging: what it is, who it's for, what changes, what it costs, and Forge and Cancel side by side.
+function forgeAsk(c, id, slot, again) {
+  const H = Bt.HEROES[id], t = c.gear[id][slot], cost = C.forgeCost(c, id, slot), names = slot === 'weapon' ? C.WEAPONS : C.ARMORS;
+  const icon = (k) => (slot === 'weapon' ? WEAPON_ICON[id] : armorIcon(id, k));
+  if (!cost) {
+    campModal(`<div class="cmhead"><img src="${icon(t)}" alt=""><div><b>${names[id][t]}</b><span>${H.short}\u2019s ${slot === 'weapon' ? 'weapon' : 'armor'}</span></div></div>
+      <p class="cmnote">This is the best Erwin can make for now. Better metal comes in later chapters.</p>
+      <div class="cmrow">${btn('cmno', 'Close', 'ghost')}</div>`, 'forgeask');
+    on('cmno', () => { sfx.pick(); campModalOff(); });
+    return;
+  }
+  const trial = JSON.parse(JSON.stringify(c)); trial.gear[id][slot] = t + 1;
+  const ok = C.canForge(c, S.crowns, id, slot);
+  const short = [cost.crowns > S.crowns ? `${cost.crowns - S.crowns} more Crowns` : '', cost.iron > c.iron ? `${cost.iron - c.iron} more Iron` : ''].filter(Boolean).join(' and ');
+  campModal(`<div class="cmtitle">Forge this?</div>
+    <div class="cmhead"><img src="${icon(t + 1)}" alt=""><div><b>${names[id][t + 1]}</b><span>For ${H.short}. Now: ${names[id][t]}</span></div></div>
+    <div class="cmline"><span class="cml">Changes</span>${diffChips(C.heroStats(id, c), C.heroStats(id, trial))}</div>
+    <div class="cmline"><span class="cml">Costs</span>${costChips(cost, c)}</div>
+    <p class="cmnote ${ok ? '' : 'short'}">${ok ? `You have ${S.crowns} Crowns and ${c.iron} Iron.` : `Needs ${short}.`}</p>
+    <div class="cmrow">${ok ? btn('cmyes', 'Forge it', 'primary gold') : ''}${btn('cmno', ok ? 'Cancel' : 'Close', 'ghost')}</div>`, 'forgeask');
+  on('cmno', () => { sfx.pick(); campModalOff(); });
+  on('cmyes', () => { const spent = C.forge(c, S.crowns, id, slot); if (spent) { S.crowns -= spent; sfx.ember(); Save.save(S); } campModalOff(); again(); });
+}
+// A charm or keepsake slot: every one in the satchel, what it would change for this hero, and who has it now.
+function wearAsk(c, id, slot, pick, again) {
+  const H = Bt.HEROES[id], list = slot === 'charm' ? C.CHARMS : C.KEEPSAKES, have = (slot === 'charm' ? c.charms : c.keepsakes).filter((x) => list[x]);
+  const now = c.gear[id][slot], before = C.heroStats(id, c), icon = slot === 'charm' ? charmIcon : keepsakeIcon;
+  const owner = (x) => Object.keys(c.gear).find((o) => o !== id && c.joined.includes(o) && c.gear[o][slot] === x);
+  const rows = have.map((x) => {
+    const trial = JSON.parse(JSON.stringify(c)); if (now !== x) C.wear(trial, id, slot, x);
+    const o = owner(x), item = list[x];
+    return `<button class="cmopt ${now === x ? 'worn' : ''} ${pick === x ? 'pick' : ''}" data-x="${x}"><img src="${icon(x)}" alt=""><span class="cmo"><b>${item.name}${now === x ? '<em>Worn now</em>' : o ? `<em class="who">${Bt.HEROES[o].short} has it</em>` : ''}</b><span>${item.text}</span>${now === x ? '' : diffChips(before, C.heroStats(id, trial))}</span></button>`;
+  });
+  if (now) { const trial = JSON.parse(JSON.stringify(c)); C.wear(trial, id, slot, null); rows.push(`<button class="cmopt off" data-x=""><span class="cmnone">\u2715</span><span class="cmo"><b>Nothing</b><span>Put the ${list[now].name} back in the satchel.</span>${diffChips(before, C.heroStats(id, trial))}</span></button>`); }
+  campModal(`<div class="cmtitle">${slot === 'charm' ? 'A charm' : 'A keepsake'} for ${H.short}</div>
+    ${have.length ? `<p class="cmnote">Tap one to ${slot === 'charm' ? 'wear' : 'carry'} it. Taking one from another hero leaves them without.</p><div class="cmlist">${rows.join('')}</div>` : `<p class="cmnote">${slot === 'charm' ? 'No charms yet. They are found on the road.' : 'No keepsakes yet. They come from the people the company helps.'}</p>`}
+    <div class="cmrow">${btn('cmno', 'Cancel', 'ghost')}</div>`, 'wearask');
+  on('cmno', () => { sfx.pick(); campModalOff(); });
+  $('cmodal').querySelectorAll('.cmopt').forEach((b) => b.addEventListener('click', () => {
+    const x = b.dataset.x || null;
+    if (x === now) { sfx.pick(); campModalOff(); return; }
+    if (C.wear(c, id, slot, x) || !x) { x ? sfx.ember() : sfx.pick(); Save.save(S); }
+    campModalOff(); again();
+  }));
+  const p = pick && $('cmodal').querySelector(`.cmopt[data-x="${pick}"]`); if (p) p.scrollIntoView({ block: 'nearest' });
+}
 function campDetail(c, id, sel) {
   const H = Bt.HEROES[id], before = C.heroStats(id, c), trial = JSON.parse(JSON.stringify(c));
   const diffHtml = (after) => { const d = statChanges(before, after); return `<div class="pvdiff">${d.length ? d.map((x) => `<span class="${x.to < x.from ? 'down' : 'up'}">${x.label} ${x.from}<i>\u2192</i>${x.to}</span>`).join('') : '<span>No change to the numbers</span>'}</div>`; };
