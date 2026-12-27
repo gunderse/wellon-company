@@ -79,7 +79,7 @@ export const sfx = {
 };
 
 // ---------- music ----------
-let track = null, trackSrc = '', paused = false;
+let track = null, trackSrc = '', paused = false, stingEl = null;
 export function music(src) {
   if (src === trackSrc && track) return;
   if (track) { track.pause(); track = null; }
@@ -88,7 +88,18 @@ export function music(src) {
   track = new Audio(src);
   track.loop = true;
   track.volume = musicOn ? MUSIC_LEVEL : 0;
+  // A sting still sounding finishes first; the new track comes in after it.
+  if (stingEl && !stingEl.ended && !stingEl.paused) { const t = track; stingEl.addEventListener('ended', () => { if (track === t && !paused) t.play().catch(() => {}); }, { once: true }); return; }
   if (!paused) track.play().catch(() => {});
+}
+// A short piece once, in place of the music: a win, a loss, a boss beaten (Eric's picks, 27 Dec).
+// The track stops; whatever screen comes next starts its own.
+export function sting(src) {
+  if (track) { track.pause(); track = null; trackSrc = ''; }
+  if (stingEl) { stingEl.pause(); stingEl = null; }
+  if (!musicOn || !src) return;
+  stingEl = new Audio(src); stingEl.volume = Math.min(1, MUSIC_LEVEL * 1.6);
+  stingEl.play().catch(() => {});
 }
 export function pauseMusic(p) { paused = p; if (track) { if (p) track.pause(); else if (musicOn) track.play().catch(() => {}); } }
 

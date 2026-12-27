@@ -913,3 +913,155 @@ body[data-turn="foe"] #heroes .hcard.down { filter: none; }
 .bmoves { display: flex; flex-direction: column; gap: 6px; text-align: left; }
 .bmoves div { background: rgba(20, 12, 6, 0.45); border-radius: 10px; padding: 6px 10px; display: flex; flex-direction: column; font-size: 12.5px; color: var(--ink); }
 .bmoves b { font-family: Lilita, sans-serif; font-weight: 400; font-size: 14px; color: #ffe08a; }
+
+/* v0.23 (Eric, 27 Dec): Armor on every card, friend and foe. */
+.fcard .farm { position: absolute; left: -7px; bottom: -6px; display: inline-flex; align-items: center; gap: 1px; height: 20px; padding: 0 5px 0 2px; border-radius: 10px; background: #1e242a; border: 1.5px solid #8a9aa8; font-family: Lilita, sans-serif; font-size: 12px; line-height: 1; color: #e4ecf2; z-index: 2; font-variant-numeric: tabular-nums; }
+.fcard .farm img { width: 14px; height: 14px; } .fcard .farm b { font-weight: 400; }
+.fcard.down .farm { display: none; }
+.hcard .arm { display: inline-flex; align-items: center; gap: 2px; line-height: 1; font-family: Lilita, sans-serif; font-size: 12px; color: #d6e0e8; }
+.hcard .arm img { width: 14px; height: 14px; }
+@media (min-width: 700px) and (min-height: 700px) { .hcard .arm { font-size: 16px; } .hcard .arm img { width: 20px; height: 20px; } .fcard .farm { height: 22px; font-size: 13px; } .fcard .farm img { width: 16px; height: 16px; } }
+body.land .hcard .foot { display: grid; grid-template-columns: auto auto; justify-items: center; align-items: center; column-gap: 6px; row-gap: 3px; }
+body.land .hcard .foot .cols { grid-column: 1 / -1; }
+body.land .hcard .foot .atk { margin-left: 0; }
+
+/* v0.23 (Eric, 27 Dec): a computer or tablet sideways. Under each hero's Life, a row of the hero's abilities:
+   each in its own ring that fills toward its cost, lit when it can be cast, and a tap casts it. */
+@media (min-width: 1000px) and (min-height: 600px) {
+  body.land .hcard { grid-template-areas: "ring name cols" "ring life cols" "more more more"; }
+  body.land .hcard .more { grid-area: more; display: flex; flex-direction: column; gap: 0; margin-top: 2px; padding-top: 5px; border-top: 1px solid rgba(201, 162, 74, 0.35); min-width: 0; }
+  body.land .hcard .role, body.land .hcard .hst { display: none !important; }
+  body.land .hcard .habl { display: flex !important; flex-direction: row !important; justify-content: flex-start; gap: 8px; }
+  body.land .hcard .ha { position: relative; display: flex !important; flex-direction: column; align-items: center; gap: 0; opacity: 1 !important; cursor: pointer; flex: none; }
+  body.land .hcard .ha .han { display: none; }
+  body.land .hcard .ha .hring { --s: 44px; position: relative; display: block; width: var(--s); height: var(--s); border-radius: 50%; padding: 3px; box-sizing: border-box;
+    background: conic-gradient(#ffd56a calc(var(--p, 0) * 360deg), #3a2a1a 0); box-shadow: 0 0 0 1.5px #1a0f08, 0 2px 4px rgba(0, 0, 0, 0.6); transition: transform .15s; }
+  body.land .hcard .ha .hring img { width: 100%; height: 100%; border-radius: 50%; display: block; filter: grayscale(0.75) brightness(0.6); transition: filter .2s; }
+  body.land .hcard .ha b { position: absolute; right: -6px; bottom: -4px; min-width: 0; font-size: 11px; line-height: 1; padding: 2px 4px; border-radius: 8px; background: #2a1b12; border: 1px solid #8a6a3a; color: #c9b590; font-family: Lilita, sans-serif; }
+  body.land .hcard .ha.on .hring { background: conic-gradient(#ffe08a 360deg, #ffe08a 0); box-shadow: 0 0 0 1.5px #1a0f08, 0 0 10px 2px rgba(255, 214, 110, 0.75); animation: readyglow 1.6s ease-in-out infinite; }
+  body.land .hcard .ha.on .hring img { filter: none; }
+  body.land .hcard .ha.on b { background: #7a5a1a; border-color: #ffe08a; color: #fff6d0; }
+  body.land .hcard .ha:hover .hring { transform: scale(1.08); }
+  body.land .hcard.down .ha { pointer-events: none; }
+  body.land .hcard.down .ha .hring { background: #3a2a1a; }
+  body.land[data-turn="foe"] .hcard .ha.on .hring { animation: none; box-shadow: 0 0 0 1.5px #1a0f08; }
+}
+@media (min-width: 1000px) and (min-height: 860px) { body.land .hcard .ha .hring { --s: 52px; } body.land .hcard .habl { gap: 10px; } }
+@keyframes readyglow { 50% { box-shadow: 0 0 0 1.5px #1a0f08, 0 0 16px 4px rgba(255, 214, 110, 0.95); } }
+/* The ability's name beside its ring, while the card has the room. */
+@media (min-width: 1000px) and (min-height: 600px) {
+  body.land .hcard .habl { gap: 10px; }
+  body.land .hcard .ha { flex: 1 1 0; min-width: 0; flex-direction: row; gap: 8px; }
+  body.land .hcard .ha .hring { flex: none; }
+  body.land .hcard .ha b { right: auto; left: calc(var(--s, 44px) - 14px); }
+  body.land .hcard .ha .han { display: -webkit-box !important; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow: hidden; font-size: 13px; line-height: 1.15; color: #c9b590; text-align: left; }
+  body.land .hcard .ha.on .han { color: #ffe08a; }
+}
+@media (min-width: 1000px) and (min-height: 860px) { body.land .hcard .ha b { left: 38px; } body.land .hcard .ha .han { font-size: 14px; } }
+/* A phone held upright: the hero's two gems on one line, Attack and Armor on the next, so nothing runs past the card. */
+body:not(.land) .hcard .foot { flex-wrap: wrap; row-gap: 2px; column-gap: 6px; }
+body:not(.land) .hcard .foot .cols { flex: 1 0 100%; justify-content: center; }
+body:not(.land) .hcard .foot .atk { margin-left: 0; }
+
+/* ---------- v0.23 the camp, one screen (Eric, 27 Dec): nothing swaps, nothing pops over it ---------- */
+.dlg.still { animation: none; }
+.dlg.camp { height: min(860px, calc(100dvh - 16px - env(safe-area-inset-bottom))); zoom: 1 !important; }
+.dlg.camp .tabbody { padding-bottom: 10px; scroll-padding-bottom: 10px; }
+.campco { display: flex; flex-direction: column; gap: 8px; text-align: left; }
+.cline { display: flex; flex-direction: column; gap: 4px; }
+.cline > span { font-size: 12px; color: var(--muted); }
+.campco .pickers { display: flex; gap: 4px; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.campco .hpick { position: relative; transition: transform .15s; touch-action: none; }
+.campco .hpick.dragging { z-index: 3; transition: none; filter: drop-shadow(0 6px 10px rgba(0,0,0,.7)); }
+.campco .hpick.gapl { box-shadow: -4px 0 0 -1px #ffe08a; } .campco .hpick.gapr { box-shadow: 4px 0 0 -1px #ffe08a; }
+.ccols { display: flex; flex-direction: column; gap: 10px; }
+.csheet, .cgear { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+.csheet .leadnote { font-size: 12px; margin: 0; text-align: left; }
+.cslots { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.cslot { position: relative; display: grid; grid-template-columns: 36px 1fr; grid-template-rows: auto 1fr; column-gap: 7px; align-items: center; text-align: left; padding: 5px 7px 6px; border-radius: 12px; border: 0; background: rgba(20, 12, 6, 0.6); box-shadow: inset 0 0 0 1.5px #5b4532; color: var(--ink); font: inherit; min-height: 74px; cursor: pointer; }
+.cslot .sl { grid-column: 1 / -1; font-size: 10.5px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.cslot > img { width: 36px; height: 36px; object-fit: contain; }
+.cslot .st { display: flex; flex-direction: column; min-width: 0; } .cslot .st b { font-size: 13px; line-height: 1.15; color: var(--gold); } .cslot .st span { font-size: 11px; line-height: 1.2; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cslot.on { box-shadow: inset 0 0 0 2px #ffe08a, 0 0 10px rgba(255, 214, 110, 0.35); }
+.cslot .cfn { position: absolute; right: 6px; top: 4px; font-style: normal; font-size: 10.5px; font-family: Lilita, sans-serif; padding: 1px 6px; border-radius: 8px; background: #2a1b12; border: 1px solid #6b5a40; color: #c9b590; }
+.cslot .cfn.can { border-color: #ffe08a; color: #ffe08a; background: #5a3e12; }
+.cdetail { display: flex; flex-direction: column; gap: 6px; min-height: 132px; padding: 8px 10px; border-radius: 12px; background: rgba(60, 38, 14, 0.55); box-shadow: inset 0 0 0 1.5px #c9a24a; justify-content: center; }
+.cdetail.empty { justify-content: center; align-items: center; text-align: center; box-shadow: inset 0 0 0 1.5px #5b4532; background: rgba(20, 12, 6, 0.35); }
+.cdetail .cdh { display: flex; gap: 8px; align-items: center; } .cdetail .cdh img { width: 40px; height: 40px; object-fit: contain; flex: none; }
+.cdetail .cdh span { display: flex; flex-direction: column; font-size: 12px; color: var(--muted); line-height: 1.25; } .cdetail .cdh b { font-size: 14px; color: var(--gold); font-family: Fell, serif; }
+.cdetail .pvdiff { justify-content: flex-start; } .cdetail .pvdiff .worn { color: #c4ec86; }
+.cdetail .row { justify-content: flex-start; gap: 8px; margin: 0; } .cdetail .pvshort { font-size: 12px; color: #ffb39a; }
+.cdetail .row button { min-height: 34px; } .cdetail #cdforge { display: inline-flex; align-items: center; gap: 4px; } .cdetail #cdforge img { width: 16px; height: 16px; }
+.csatchel { display: flex; flex-direction: column; gap: 5px; }
+.csatchel .sl { font-size: 10.5px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.citems { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 5px; }
+.citem { position: relative; display: flex; align-items: center; gap: 5px; padding: 4px 6px; min-height: 40px; border-radius: 10px; border: 0; background: rgba(20, 12, 6, 0.55); box-shadow: inset 0 0 0 1.5px #5b4532; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.citem > img:first-child { width: 28px; height: 28px; object-fit: contain; flex: none; }
+.citem b { font-size: 12px; font-weight: 400; line-height: 1.15; flex: 1; min-width: 0; }
+.citem .who { width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid #c9a24a; flex: none; object-fit: cover; }
+.citem.worn { box-shadow: inset 0 0 0 1.5px #8ec46a; } .citem.on { box-shadow: inset 0 0 0 2px #ffe08a, 0 0 10px rgba(255, 214, 110, 0.35); }
+.fdetail { position: sticky; top: 0; z-index: 2; background: #3a2616; border-radius: 12px; }
+@media (min-width: 900px) {
+  .dlg.camp { width: min(1180px, 100%); }
+  .ccols { display: grid; grid-template-columns: 1fr 1fr; column-gap: 16px; align-items: start; }
+  .campco .pickers { justify-content: flex-start; } .campco .pickers .hpick { flex: 0 0 76px; }
+  .dlg.camp .frows { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+}
+@media (min-width: 1500px) and (min-height: 950px) { .dlg.camp { zoom: 1.15 !important; height: min(860px, calc((100dvh - 16px) / 1.15)); width: min(1180px, calc(100vw / 1.15 - 16px)); } }
+.dlg.camp .campco, .dlg.camp .fdetail { width: 100%; align-self: stretch; }
+.cdetail .row { flex-direction: row !important; flex-wrap: wrap; width: auto; }
+.cdetail .row button { width: auto !important; flex: none; padding: 0 14px; }
+.cdetail .cdh { flex-direction: row !important; text-align: left; } .cdetail .cdh > img { margin: 0; }
+@media (min-width: 900px) {
+  .campco .pickers .hpick { flex: 1 1 0; } .campco .pickers .hpick img { width: 50px; }
+  .cdetail { min-height: 108px; padding: 6px 10px; }
+  .cslot { min-height: 64px; }
+  .citems { grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); }
+}
+@media (max-width: 899px) {
+  .cgear .csatchel { order: 2; } .cgear .cdetail { order: 3; }
+  .cgear .cdetail:not(.empty) { position: sticky; bottom: 0; z-index: 2; background: #3f2a17; box-shadow: inset 0 0 0 1.5px #c9a24a, 0 -6px 14px rgba(0, 0, 0, 0.55); }
+}
+/* v0.23: the victory screen's reward cards float, so the screen never moves (Eric, 27 Dec). */
+.rwpop { position: fixed; z-index: 40; width: min(300px, calc(100vw - 16px)); display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 12px; background: linear-gradient(180deg, #3f2a17, #2a1b10); box-shadow: inset 0 0 0 1.5px #c9a24a, 0 8px 22px rgba(0, 0, 0, 0.7); text-align: left; pointer-events: none; animation: pop .16s ease-out; }
+.rwpop::after { content: ''; position: absolute; left: var(--ax, 50%); bottom: -8px; transform: translateX(-50%); border: 8px solid transparent; border-bottom: 0; border-top-color: #c9a24a; }
+.rwpop.below::after { bottom: auto; top: -8px; border-top: 0; border-bottom: 8px solid #c9a24a; }
+.rwpop .rpt { font-family: Lilita, sans-serif; font-weight: 400; font-size: 16px; color: #ffe08a; }
+.rwpop span { font-size: 13px; line-height: 1.3; color: var(--ink); } .rwpop span.rpm { color: var(--muted); font-size: 12px; }
+.rwtip { min-height: 0 !important; height: auto; }
+/* v0.23 test tools: a tidy grid of small buttons. */
+.dlg.tests .row.tt { flex-wrap: wrap; justify-content: center; gap: 6px; align-items: center; }
+.dlg.tests .row.tt button { flex: none; width: auto; min-height: 34px; padding: 0 12px; }
+.dlg.tests .ttl { font-size: 13px; color: var(--muted); }
+.dlg.tests { width: min(560px, 100%); max-height: calc(100dvh - 24px); overflow-y: auto; }
+.dlg.tests .ttl { font-family: Nunito, system-ui, sans-serif; font-variant: normal; text-transform: none; text-shadow: none; letter-spacing: 0; }
+
+/* v0.23 (Eric, 27 Dec): on a wide screen, a foe's Blades and Armor sit at the upper right, on the line of its name. */
+.fcard .nrow { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.fcard .nrow .name { flex: 1 1 auto; min-width: 0; }
+.fcard .fst { display: none; }
+@media (min-width: 900px) {
+  body.land .fcard .fatk, body.land .fcard .farm { display: none !important; }
+  body.land .fcard .fst { display: inline-flex; flex: none; gap: 8px; align-items: center; margin-left: auto; font-family: Lilita, sans-serif; font-size: 15px; line-height: 1; font-variant-numeric: tabular-nums; }
+  body.land .fcard .fst > span { display: inline-flex; align-items: center; gap: 2px; }
+  body.land .fcard .fst img { width: 18px; height: 18px; }
+  body.land .fcard .fsa { color: #ffe08a; } body.land .fcard:not(.front) .fsa { color: #c9b590; } body.land .fcard:not(.front) .fsa img { opacity: .6; }
+  body.land .fcard .fsr { color: #d6e0e8; }
+  body.land .fcard .fsa:has(b:empty) { display: none; }
+  body.land .fcard.down .fst { display: none; }
+}
+
+/* v0.23 (Eric, 27 Dec): the foe that acts steps forward on a large card over the board, then steps back. */
+.spot { position: fixed; z-index: 30; width: var(--w, 360px); transform: translate(-50%, -50%) scale(.6); opacity: 0; display: flex; gap: 12px; align-items: center; padding: 12px 14px; border: 16px solid transparent; border-image: url(art/ui-panel.webp) 44 fill / 16px stretch; pointer-events: none; filter: drop-shadow(0 10px 24px rgba(0, 0, 0, .75)); transition: transform .22s cubic-bezier(.2, 1.5, .4, 1), opacity .18s; }
+.spot.on { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+.spot.off { transform: translate(-50%, -50%) scale(.85); opacity: 0; transition-duration: .2s; }
+.spot .spic { width: 84px; height: 84px; border-radius: 50%; object-fit: cover; flex: none; box-shadow: 0 0 0 3px #e2574a, 0 0 18px rgba(255, 110, 80, .6); }
+.spot .stx { display: flex; flex-direction: column; gap: 3px; min-width: 0; text-align: left; }
+.spot .stx > b { font-family: Fell, serif; font-size: 18px; color: var(--gold); line-height: 1.1; }
+.spot .smv { display: flex; align-items: center; gap: 6px; font-family: Lilita, sans-serif; font-size: 20px; color: #ff9a80; }
+.spot .smv i { font-style: normal; width: 26px; height: 26px; border-radius: 50%; background: #7a1f18; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 14px; }
+.spot .sdo { font-size: 13px; color: var(--ink); line-height: 1.3; }
+.spot .sres { font-family: Lilita, sans-serif; font-size: 17px; color: #ffe08a; min-height: 1.2em; opacity: 0; transform: translateY(4px); transition: opacity .2s, transform .2s; }
+.spot.done .sres { opacity: 1; transform: none; }
+@media (max-width: 520px) { .spot { gap: 10px; padding: 8px 10px; } .spot .spic { width: 64px; height: 64px; } .spot .stx > b { font-size: 16px; } .spot .smv { font-size: 18px; } }
+.spot[hidden] { display: none; }

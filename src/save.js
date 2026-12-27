@@ -20,7 +20,7 @@ export function progress(d) {
 }
 
 export function blank() {
-  return { ladder: 0, best: 0, crowns: 60, wins: 0, losses: 0, camp: blankCamp(), settings: { fx: true, music: true, voice: true, speed: 1, level: 'steady' } };
+  return { ladder: 0, best: 0, crowns: 60, wins: 0, losses: 0, camp: blankCamp(), settings: { fx: true, music: true, voice: true, spot: true, speed: 1, level: 'steady' } };
 }
 
 export function load(store = globalThis.localStorage) {
@@ -73,6 +73,7 @@ export function check(d) {
   if (typeof s.fx === 'boolean') out.settings.fx = s.fx;
   if (typeof s.music === 'boolean') out.settings.music = s.music;
   if (typeof s.voice === 'boolean') out.settings.voice = s.voice;
+  if (typeof s.spot === 'boolean') out.settings.spot = s.spot;
   if ([0.5, 1, 2, 3].includes(s.speed)) out.settings.speed = s.speed;
   if (['gentle', 'steady', 'hard'].includes(s.level)) out.settings.level = s.level;
   return { ok: true, data: out };
