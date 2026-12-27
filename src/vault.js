@@ -103,7 +103,9 @@ function resolveOnce(V, origin) {
   for (const g of groups) {
     const inG = origin && g.cells.find(([r, c]) => r === origin[0] && c === origin[1]);
     const mid = inG || g.cells.slice().sort((a, b) => b[0] - a[0] || a[1] - b[1])[Math.floor(g.cells.length / 2)];
-    const out = { t: g.t, n: g.cells.length, cells: g.cells, at: mid, turns: 0 };
+    // Each cell's piece id goes with it, so the screen removes exactly these pieces (Eric, 27 Dec: a T of five
+    // showed four gone, and a new coin then landed on top of the one left behind).
+    const out = { t: g.t, n: g.cells.length, cells: g.cells, ids: g.cells.map(([r, c]) => V.grid[r][c].id), at: mid, turns: 0 };
     if (g.power >= 4) out.turns += 1; // a match of four or five: one more turn (one a move at most, below)
     if (g.t === HOURGLASS) { out.turns += 2; for (const [r, c] of g.cells) gone.add(r * SIZE + c); }
     else if (g.t === MAX) { out.cashed = TIERS[MAX].value * g.cells.length; V.bonus += out.cashed; for (const [r, c] of g.cells) gone.add(r * SIZE + c); }

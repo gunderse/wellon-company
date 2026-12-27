@@ -516,6 +516,9 @@ export const bossPurse = (i) => 50 + 20 * i;
 export const KEYS_FOR_VAULT = 3, KEYS_MAX = 9, KEY_CHANCE = 0.25;
 // When The Fox joins he brings three keys, so the vault can be tried at once (Eric, 27 Dec). Once a save,
 // old saves included: a save where The Fox joined before this gets them the next time it loads.
+// Early vaults pay less: about half after chapter 1, the whole count from chapter 7 on (Eric, 27 Dec: 223 Crowns
+// early on was too much).
+export const vaultScale = (camp) => Math.min(1, 0.45 + 0.08 * CHAPTERS.filter((ch) => (ch.battles || []).some((b) => b.boss && camp.won[b.id])).length);
 export function foxGift(camp) {
   if (camp.foxKeys || !camp.joined.includes('fox')) return 0;
   camp.foxKeys = true;
@@ -532,7 +535,7 @@ export function dropKey(camp, b, first, rand = Math.random) {
 export const vaultOpen = (camp) => camp.joined.includes('fox') && (camp.keys > 0 || camp.vaults > 0 || !!camp.playtest);
 export function vaultFor(camp) {
   // The vault is its own treasure game now (Eric, 26 Dec): no foes, a set number of turns, merges and a tally.
-  return { id: 'vault', vault: camp.vaults + 1, name: 'The Fox\u2019s vault', ready: camp.keys >= KEYS_FOR_VAULT || !!camp.playtest, turns: VT.startTurns(heroLevel(camp, 'fox'), camp.vaults) };
+  return { id: 'vault', vault: camp.vaults + 1, name: 'The vault heist', ready: camp.keys >= KEYS_FOR_VAULT || !!camp.playtest, turns: VT.startTurns(heroLevel(camp, 'fox'), camp.vaults) };
 }
 // The vault's end: keys spent, the tally's Crowns, a charm from the first two vaults, and rarely another key.
 // Opening it spends the keys at once, so a vault can't be peeked at and left to try again.

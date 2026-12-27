@@ -1112,3 +1112,10 @@ body:not(.land) .hcard .foot .atk { margin-left: 0; }
 .cvault img { width: 22px; height: 22px; object-fit: contain; }
 .cvault.ready { box-shadow: inset 0 0 0 2px #b98cff, 0 0 10px rgba(185, 140, 255, .55); color: #e6d6ff; }
 @media (min-width: 900px) { .dlg.camp > .cvault { position: absolute; left: 70px; top: 6px; } }
+/* v0.27: nothing draws outside the vault's board as coins fall in; the Turns box glows when it grows. */
+.vboard { overflow: hidden; }
+.vturns.gain { animation: gain .5s ease-out; box-shadow: 0 0 14px rgba(140, 230, 140, .7); }
+/* The vault's own extra-turn banner, over its board (Eric, 27 Dec: show extra turns as the battles do). */
+.dlg.vaultdlg { position: relative; }
+.vbanner { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(0.6); opacity: 0; pointer-events: none; z-index: 5; font-family: Lilita, sans-serif; font-size: 34px; color: #ffe08a; text-shadow: 0 3px 0 #3a1d06, 0 0 18px rgba(255, 180, 60, 0.6); white-space: nowrap; transition: transform .25s cubic-bezier(.3, 1.6, .5, 1), opacity .2s; }
+.vbanner.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
