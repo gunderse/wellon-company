@@ -4,7 +4,7 @@
 // sides can see. Everything is driven by one seeded random stream, so a board can be replayed.
 
 export const SIZE = 8;
-// Gem kinds. Names are drafts (see the plan). The five colours fill mana; Blade strikes; Crown is coin.
+// Gem kinds. Names are drafts (see the plan). The five colors fill mana; Blade strikes; Crown is coin.
 export const EMBER = 0, OAK = 1, TIDE = 2, LANTERN = 3, SHADE = 4, BLADE = 5, CROWN = 6, WITHER = 7;
 export const KINDS = ['ember', 'oak', 'tide', 'lantern', 'shade', 'blade', 'crown', 'wither'];
 export const KIND_NAMES = ['Ember', 'Oak', 'Tide', 'Lantern', 'Shade', 'Blade', 'Crown', 'Wither'];
@@ -329,7 +329,7 @@ export function removeCells(b, cells) {
 }
 // Stone isn't Wither: it doesn't spread or choke the mana.
 export const witherCount = (grid) => grid.flat().filter((g) => g && g.t === WITHER && !g.stone).length;
-// The Wither creeps: each grey tile turns one touching gem grey. Returns the cells that changed.
+// The Wither creeps: each gray tile turns one touching gem gray. Returns the cells that changed.
 export function spreadWither(b, rand = b.rand, limit = 99) {
   const grid = b.grid, from = [];
   for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) if (grid[r][c].t === WITHER && !grid[r][c].stone) from.push([r, c]);
@@ -386,7 +386,7 @@ export function layWither(b, n, rand = b.rand) {
   return changed;
 }
 // Turn up to n Wither tiles (not stone) back into gems, in place: Sorsha's planting and Maren's cure. Each
-// becomes `prefer` where that makes no line of three, else another colour that makes none, so nothing clears
+// becomes `prefer` where that makes no line of three, else another color that makes none, so nothing clears
 // by itself. Returns the tiles turned, for the screen.
 export function bloomWither(b, n, rand = b.rand, prefer = null) {
   const cells = [];

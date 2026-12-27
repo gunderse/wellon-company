@@ -12,7 +12,7 @@ export const TIERS = [
   { id: 'gold', name: 'Gold coin', value: 9 },
   { id: 'purse', name: 'A purse of coin', value: 26 },
   { id: 'jewel', name: 'A cut jewel', value: 75 },
-  { id: 'goblet', name: 'A jewelled goblet', value: 210 },
+  { id: 'goblet', name: 'A jeweled goblet', value: 210 },
   { id: 'chest', name: 'A treasure chest', value: 600 },
   { id: 'hoard', name: 'The Fox\u2019s hoard', value: 1600 },
 ];

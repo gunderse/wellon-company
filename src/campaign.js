@@ -26,7 +26,7 @@ export const ARMORS = {
   gideon: ['Forestman\u2019s leathers', 'Studded leathers', 'Oak-dyed brigandine', 'Steel-studded brigandine'],
   pike: ['Pike\u2019s long coat', 'Plate-lined coat', 'Steel-ribbed greatcoat', 'Deep-seam greatcoat'],
   fox: ['Thief\u2019s night leathers', 'Quilted dark leathers', 'Shadow-stitched leathers', 'Mail-backed night leathers'],
-  simonus: ['Traveller\u2019s cloak', 'Lined wool cloak', 'Mail-lined cloak', 'Steel-ringed cloak'],
+  simonus: ['Traveler\u2019s cloak', 'Lined wool cloak', 'Mail-lined cloak', 'Steel-ringed cloak'],
   eryss: ['The warden\u2019s robe', 'Lined robe', 'Mail-lined robe', 'Ward-steel robe'],
 };
 export const ARMOR_BONUS = [{ armor: 0, life: 0 }, { armor: 1, life: 8 }, { armor: 2, life: 16 }, { armor: 3, life: 24 }];
@@ -75,7 +75,7 @@ export const CHAPTERS = [
     id: 'c1', name: 'Dove\u2019s Landing', map: 'art/map-c1.webp',
     intro: [
       'Good evening. Sit closer to the fire; this one begins small, as the best of them do.',
-      'Dove\u2019s Landing was a village of millers and one blacksmith, Erwin Teluron, who mended everything the village broke. Then the Wither came over the eastern hills, and the people it touched came back black-eyed and strange, and did not know their neighbours.',
+      'Dove\u2019s Landing was a village of millers and one blacksmith, Erwin Teluron, who mended everything the village broke. Then the Wither came over the eastern hills, and the people it touched came back black-eyed and strange, and did not know their neighbors.',
       'A blacksmith and a forestman against all that. Not much of a company. Not yet.',
     ],
     outro: [
@@ -91,14 +91,14 @@ export const CHAPTERS = [
         intro: 'Something with a bird\u2019s head rides with the farmhands now. Augers. They are quick, and they go for whoever stands at the back.',
         after: 'A man in a long coat stepped off the mill bridge, holding a sheaf of papers. \u201cPike Daggert,\u201d he said. \u201cI make documents. Some of them are even real.\u201d' },
       { id: 'c1b3', name: 'Ash on the road', foes: ['skirmisher', 'seer'], party: ['erwin', 'gideon', 'pike'], at: [66, 62], iron: 2, hp: 1.15, charm: 'tide', joins: 'fox',
-        intro: 'An Auger seer. Its cry leaves grey ash wherever it lands, and the ash spreads. Clear it with matches beside it before it chokes the board.',
+        intro: 'An Auger seer. Its cry leaves gray ash wherever it lands, and the ash spreads. Clear it with matches beside it before it chokes the board.',
         after: 'Someone had been watching from the rooftops the whole time. He dropped down masked, bowed too low, and said he was simply passing through. He was not.' },
       { id: 'c1b4', name: 'Three at once', foes: ['skirmisher', 'farmhand', 'seer'], party: ['erwin', 'gideon', 'pike', 'fox'], at: [71, 48], iron: 2, hp: 1.2, charm: 'lantern',
-        intro: 'They come together this time: one to strike, one to grab, one to grey the ground.',
+        intro: 'They come together this time: one to strike, one to grab, one to gray the ground.',
         after: 'Four, now. I have always held that four is the smallest number that can be called a company.' },
       { id: 'c1b5', name: 'The granary', foes: ['farmhand', 'farmhand', 'farmhand'], party: ['erwin', 'gideon', 'pike', 'fox'], at: [88, 38], iron: 3, charm: 'shade',
         intro: 'The village granary, and too many of the village in it. Three of them, and they all reach for whoever stands in front.',
-        after: 'Under the last sack of grain lay a single grey feather the size of a man\u2019s arm. Something much larger was coming.' },
+        after: 'Under the last sack of grain lay a single gray feather the size of a man\u2019s arm. Something much larger was coming.' },
       { id: 'c1b6', name: 'The Great Auger', foes: ['greatauger', 'seer'], party: ['erwin', 'gideon', 'pike', 'fox'], at: [50, 25], iron: 4, keepsake: 'dove', boss: true, spreadEvery: 1,
         won: 'The Great Auger crashes down across the square, and does not rise.',
         intro: 'It stands twice the height of the others and its shadow crosses the whole square. The light shines upon us today. Watch which move it shows: it changes.',
@@ -124,15 +124,15 @@ export const CHAPTERS = [
       { id: 'c2b2', name: 'The hunters', foes: ['skirmisher', 'skirmisher'], at: [40, 70], iron: 3, hp: 2.0,
         intro: 'Two Augers who hunt together, and they both go for whoever stands at the back. Mind your line.',
         after: 'Among the hunters\u2019 things lay an arrowhead of the old forest make. Gideon turned it over in his fingers, then gave it to the company.' , keepsake: 'arrowhead' },
-      { id: 'c2b3', name: 'A forest gone grey', foes: ['seer', 'farmhand'], at: [60, 82], iron: 3, startWither: 20, spreadEvery: 1, hp: 1.9,
-        intro: 'Here the Wither has had its way for weeks. The board starts grey and it creeps every turn. Clear it, or choke on it.',
-        after: 'Where the grey crumbled, green showed underneath. Not much. Enough.' },
+      { id: 'c2b3', name: 'A forest gone gray', foes: ['seer', 'farmhand'], at: [60, 82], iron: 3, startWither: 20, spreadEvery: 1, hp: 1.9,
+        intro: 'Here the Wither has had its way for weeks. The board starts gray and it creeps every turn. Clear it, or choke on it.',
+        after: 'Where the gray crumbled, green showed underneath. Not much. Enough.' },
       { id: 'c2b4', name: 'The woodcutters', foes: ['farmhand', 'farmhand', 'farmhand', 'seer'], at: [82, 47], iron: 3, hp: 1.0,
         intro: 'Men with axes, black-eyed, still cutting trees that are already dead.',
         after: 'The axes went quiet one by one. Somewhere ahead, something with a voice like a cracked horn called the Augers home.' },
       { id: 'c2b5', name: 'The Warcaller', foes: ['warcaller', 'seer'], at: [50, 22], iron: 5, boss: true, spreadEvery: 1,
         won: 'The Warcaller\u2019s last cry breaks off, and the forest is quiet.',
-        intro: 'The largest Auger any of them had seen, and the loudest. Its cry calls the others and greys the ground. The light shines upon us today.',
+        intro: 'The largest Auger any of them had seen, and the loudest. Its cry calls the others and grays the ground. The light shines upon us today.',
         after: '' },
     ],
   },
@@ -149,18 +149,18 @@ export const CHAPTERS = [
       'Inland lies Aldenmere, with its rooftops and its lords. One of those lords has been waiting for the company. That is another evening\u2019s tale.',
     ],
     battles: [
-      { id: 'c3b1', name: 'The harbour master\u2019s ledger', type: 'forgery', at: [24, 86], iron: 3,
+      { id: 'c3b1', name: 'The harbor master\u2019s ledger', type: 'forgery', at: [24, 86], iron: 3,
         goal: { need: { 2: 18, 0: 12 }, moves: 18 },
-        intro: 'No foes here: a ledger to put right before morning. Match the Tide and Ember the forgery needs before the moves run out. Pike\u2019s Forged Orders turns a colour into Blades, which won\u2019t help this time.',
-        after: '\u201cA fine hand,\u201d said the harbour master, reading it. \u201cMine, I believe.\u201d Pike bowed.' },
+        intro: 'No foes here: a ledger to put right before morning. Match the Tide and Ember the forgery needs before the moves run out. Pike\u2019s Forged Orders turns a color into Blades, which won\u2019t help this time.',
+        after: '\u201cA fine hand,\u201d said the harbor master, reading it. \u201cMine, I believe.\u201d Pike bowed.' },
       { id: 'c3b2', name: 'Dockside', foes: ['skirmisher', 'dockhand', 'dockhand'], at: [36, 71], iron: 3, hp: 1.45,
         intro: 'The Wither reached the docks before the company did. Dockhands with black eyes, and an Auger on the warehouse roof.',
         after: 'A woman with tar on her hands and a crowbar over her shoulder came down the gangway of the Wren. \u201cGalley,\u201d Pike said, and smiled for the first time in days.' },
       { id: 'c3b3', name: 'Papers for the Wren', type: 'forgery', at: [62, 84], iron: 3, startWither: 8,
         goal: { need: { 2: 15, 3: 12, 7: 8 }, moves: 18 },
-        intro: 'Sailing papers, and the old ones are blotted grey. Match Tide and Lantern, and clear every grey blot, before the moves run out.',
+        intro: 'Sailing papers, and the old ones are blotted gray. Match Tide and Lantern, and clear every gray blot, before the moves run out.',
         after: 'Galley read the new papers over Pike\u2019s shoulder, then tucked her own quill into his coat. \u201cYou\u2019ll want this more than me,\u201d she said.', keepsake: 'quill' },
-      { id: 'c3b4', name: 'The harbour at night', foes: ['golem', 'seer'], at: [86, 71], iron: 4, hp: 1.3, guest: 'galley',
+      { id: 'c3b4', name: 'The harbor at night', foes: ['golem', 'seer'], at: [86, 71], iron: 4, hp: 1.3, guest: 'galley',
         intro: 'Something nine feet tall walked out of the water and onto the quay, with an Auger riding its shoulder. Galley has come ashore from the Wren with a boarding hook.',
         after: 'The golem went back into the sea in pieces.' },
       { id: 'c3b5', name: 'The customs house', foes: ['golem', 'skirmisher', 'seer'], at: [50, 22], iron: 5, boss: true, hp: 1.2,
@@ -220,7 +220,7 @@ export const CHAPTERS = [
         intro: 'Farmers who worked the Keepers\u2019 fields, every one of them taken. With Simonus in the line, one of the taken who is beaten is freed, not felled, and the freed come to the camp as militia. Keeper Gerren has brought a pot of tea.',
         after: 'Three farmers sat in the grass, blinking at the sky like people woken from a long sleep. They asked for something to do. Erwin found them pitchforks.' },
       { id: 'c5b3', name: 'The bell tower', foes: ['skirmisher', 'farmhand', 'seer'], at: [66, 62], iron: 5, hp: 1.9, startWither: 16,
-        intro: 'Augers have taken the bell tower, and they are greying the ground around it.',
+        intro: 'Augers have taken the bell tower, and they are graying the ground around it.',
         after: 'Olenchial, Simonus\u2019s scribe, rang the bell when it was over, badly and for a long time, and nobody minded.' },
       { id: 'c5b4', name: 'The Keepers\u2019 gate', foes: ['golem', 'farmhand', 'dockhand'], at: [88, 38], iron: 5, hp: 1.35, keepsake: 'teatin',
         intro: 'Stone at the gate, and the taken pressing up behind it.',
@@ -248,7 +248,7 @@ export const CHAPTERS = [
         intro: 'Golems on the pit road. When one drops stone down a column, those stones won\u2019t move: match beside a stone twice to break it, or catch it in a Spark. Dael, a wandering bard, is on the same road, following a song he heard once. When he plays Lira\u2019s instrument, every hero gains mana.',
         after: 'The golem\u2019s pieces were the same black rock as the hills. Galley turned one over in her hands and said, \u201cThat came from the deep seam.\u201d' },
       { id: 'c6b2', name: 'The slag heaps', foes: ['skirmisher', 'skirmisher', 'seer'], at: [41, 66], iron: 5, hp: 1.7, startWither: 12, theme: 'alance',
-        intro: 'Augers nest in the slag heaps, where the ground is already grey.',
+        intro: 'Augers nest in the slag heaps, where the ground is already gray.',
         after: 'A dark red raven came down out of the smoke and landed on Erwin\u2019s anvil. \u201cAlance,\u201d he said, by way of introduction, and nobody argued.' },
       { id: 'c6b3', name: 'The winding house', foes: ['rockgolem', 'rockgolem', 'skirmisher'], at: [72, 79], iron: 6, hp: 1.5, guest: 'alance',
         intro: 'Two golems guard the winding house. Alance flies with the company today: every few turns he grows to the size of a horse and comes down on the foe in front.',
@@ -267,29 +267,29 @@ export const CHAPTERS = [
     intro: [
       'Good evening. Greyveil stands alone on its rock, one tall tower and a courtyard, and in the courtyard the Ward-Stone, which has kept the Wither out of that valley for longer than anyone has kept count.',
       'Its warden was Eryss, the twelfth to hold the post, who read the stars from the top of the tower and was, by all accounts, rarely wrong about them.',
-      'The Augers had come in their hundreds, and the grey was climbing the rock.',
+      'The Augers had come in their hundreds, and the gray was climbing the rock.',
     ],
     outro: [
-      'The Siege-Seer fell on the causeway, and the grey on the rock stopped climbing, and then, slowly, it began to go back down.',
+      'The Siege-Seer fell on the causeway, and the gray on the rock stopped climbing, and then, slowly, it began to go back down.',
       'Eryss stood a long while at the Ward-Stone with her hand on it. Then she picked up her star charts and came with the company, as if that had always been the plan.',
       'Seven chapters. The road runs east from here, to the Narrows. But that is another evening\u2019s tale.',
     ],
     battles: [
       { id: 'c7b1', name: 'The causeway', type: 'siege', foes: ['skirmisher', 'seer', 'farmhand'], at: [28, 82], iron: 6, hp: 1.25, startWither: 14, grow: 5, joins: 'eryss',
-        intro: 'A siege board: the Wither starts heavy here, and it spreads faster the longer the battle runs. Clear the grey and finish quickly.',
+        intro: 'A siege board: the Wither starts heavy here, and it spreads faster the longer the battle runs. Clear the gray and finish quickly.',
         after: 'The gate opened before they knocked. A young woman with ink on her fingers and a star chart under her arm looked them over. \u201cYou\u2019re late,\u201d said Eryss. \u201cThe stars said yesterday.\u201d' },
       { id: 'c7b2', name: 'The outer bailey', type: 'siege', foes: ['skirmisher', 'skirmisher', 'seer'], at: [43, 64], iron: 6, hp: 1.25, startWither: 16, grow: 5, guest: 'maren',
-        intro: 'Augers over the bailey walls, and the grey coming with them. Eryss can read which row falls next, and her Ward turns aside every blow for one foe turn. Maren, a travelling herbalist, has come to study the grey; every few turns she cures five Wither tiles.',
+        intro: 'Augers over the bailey walls, and the gray coming with them. Eryss can read which row falls next, and her Ward turns aside every blow for one foe turn. Maren, a traveling herbalist, has come to study the gray; every few turns she cures five Wither tiles.',
         after: 'Eryss marked the Augers\u2019 flight on her chart, and frowned, and marked it again.' },
       { id: 'c7b3', name: 'The tower stair', foes: ['rockgolem', 'seer', 'skirmisher'], at: [64, 66], iron: 7, hp: 1.25,
         intro: 'A golem on the tower stair, carried up by the Augers somehow. Nobody wanted to think about how.',
         after: 'From the top of the tower they could see the whole siege: the Augers\u2019 camp on the far shore, and an old seer at the middle of it.' },
       { id: 'c7b4', name: 'The Ward-Stone', type: 'siege', foes: ['seer', 'seer', 'skirmisher'], at: [80, 47], iron: 7, hp: 1.25, startWither: 18, grow: 4, keepsake: 'wardchip',
-        intro: 'The Augers have reached the courtyard and are greying the ground around the Ward-Stone itself.',
+        intro: 'The Augers have reached the courtyard and are graying the ground around the Ward-Stone itself.',
         after: 'A chip had broken from the Ward-Stone in the fighting. Eryss pressed it into Erwin\u2019s hand. \u201cIt still remembers what it\u2019s for,\u201d she said.' },
       { id: 'c7b5', name: 'The Siege-Seer', type: 'siege', foes: ['siegeseer', 'skirmisher'], at: [62, 22], iron: 9, boss: true, hp: 1.45, startWither: 12, grow: 4,
-        won: 'The Siege-Seer falls on the causeway, and the grey on the rock begins to go back down.',
-        intro: 'The old seer who leads the siege. Ash, a grey tide, and talons. The light shines upon us today.',
+        won: 'The Siege-Seer falls on the causeway, and the gray on the rock begins to go back down.',
+        intro: 'The old seer who leads the siege. Ash, a gray tide, and talons. The light shines upon us today.',
         after: '' },
     ],
   },
@@ -311,7 +311,7 @@ export const CHAPTERS = [
         after: 'The hounds had come from the garrison\u2019s kennels. Gideon followed their tracks back toward the walls and came back very quiet.' },
       { id: 'c8b2', name: 'The watch towers', foes: ['ironclad', 'ironclad', 'seer'], at: [44, 70], iron: 7, hp: 1.3,
         intro: 'Ironclads on the towers: heavy Armor that turns most Blades. Longbow Shot and the Song go straight through it, and Blades bite deeper while it hangs torn.',
-        after: 'Under the helmets they were farm folk from the valley. Simonus sang, and two of them remembered where they had left their ploughs.' },
+        after: 'Under the helmets they were farm folk from the valley. Simonus sang, and two of them remembered where they had left their plows.' },
       { id: 'c8b3', name: 'New orders', type: 'forgery', goal: { need: { 2: 16, 4: 12, 6: 8 }, moves: 18 }, at: [62, 60], iron: 8,
         intro: 'Pike reckons the garrison can be talked out of the barracks with the right piece of paper. A forgery: match the gems the orders need before the ink runs out.',
         after: 'Half the barracks marched off to guard a bridge that did not exist. Pike considered it some of his finest work.' },
@@ -327,31 +327,31 @@ export const CHAPTERS = [
   {
     id: 'c9', name: 'The Wither front', map: 'art/map-c9.webp', camp: [23, 51],
     intro: [
-      'Good evening. Past the Narrows, the land stops being land. This is the Wither front: grey ground as far as the eye goes, and somewhere in the middle of it, Dreid.',
-      'Everything the company has fought, the Augers, the taken, the golems, Andanna, all of it came out of this grey. Tonight they walk into it.',
+      'Good evening. Past the Narrows, the land stops being land. This is the Wither front: gray ground as far as the eye goes, and somewhere in the middle of it, Dreid.',
+      'Everything the company has fought, the Augers, the taken, the golems, Andanna, all of it came out of this gray. Tonight they walk into it.',
       'And behind Dreid, they say, walks Vile, tall as a hill, in armor no blade has ever marked.',
     ],
     outro: [
-      'Vile went back into the grey the way a storm goes back over the hills: not beaten, but turned. Dreid went too, and the Wither went thinner behind them, like a fog when the sun finds it.',
+      'Vile went back into the gray the way a storm goes back over the hills: not beaten, but turned. Dreid went too, and the Wither went thinner behind them, like a fog when the sun finds it.',
       'Erwin sat down on a rock and laughed until Gideon asked him what was funny, and he could not say. Pike counted the Crowns. The Fox counted the stars, with Eryss. Simonus played, and remembered nothing, and did not seem to mind.',
       'That is the tale of the Company of the Oak, as far as it goes. Vile is out there still, and so is Dreid. But the fire is warm, and the Oak stands. Goodnight.',
     ],
     battles: [
-      { id: 'c9b1', name: 'The grey line', type: 'siege', foes: ['hound', 'skirmisher', 'seer'], at: [30, 77], iron: 10, hp: 1.2, startWither: 14, grow: 5,
-        intro: 'The edge of the Wither front. The board starts grey and grows greyer.',
-        after: 'Behind the line the grey was quieter, and worse for it. Nothing moved out there but the company.' },
+      { id: 'c9b1', name: 'The gray line', type: 'siege', foes: ['hound', 'skirmisher', 'seer'], at: [30, 77], iron: 10, hp: 1.2, startWither: 14, grow: 5,
+        intro: 'The edge of the Wither front. The board starts gray and grows grayer.',
+        after: 'Behind the line the gray was quieter, and worse for it. Nothing moved out there but the company.' },
       { id: 'c9b2', name: 'The taken column', foes: ['ironclad', 'farmhand', 'ironclad'], at: [46, 64], iron: 10, hp: 1.1,
         intro: 'A column of the taken, marching toward the Narrows. With Simonus standing, every one of them beaten is freed.',
         after: 'They had been marching for days and did not know where to. Simonus told them: home.' },
       { id: 'c9b3', name: 'The seers\u2019 ring', type: 'siege', foes: ['seer', 'skirmisher', 'mender'], at: [64, 76], iron: 10, hp: 0.75, startWither: 16, grow: 5, guest: 'sorsha',
-        intro: 'Seers keeping the grey thick around Dreid\u2019s camp, with a mender behind them. Sorsha of House Sorren walks with you, a healer in emerald-edged plate with seeds where a sword would hang. Her Larchbloom mends the company and plants the grey back into Oak.',
-        after: 'Through the thinning grey the company could see a light ahead: gold, and cold.' },
+        intro: 'Seers keeping the gray thick around Dreid\u2019s camp, with a mender behind them. Sorsha of House Sorren walks with you, a healer in emerald-edged plate with seeds where a sword would hang. Her Larchbloom mends the company and plants the gray back into Oak.',
+        after: 'Through the thinning gray the company could see a light ahead: gold, and cold.' },
       { id: 'c9b4', name: 'Dreid', foes: ['dreid'], at: [79, 46], iron: 12, boss: true, hp: 1.3, guest: 'ouldeon',
-        won: 'Dreid\u2019s cloak hangs in rags, and Dreid falls back into the grey toward something very large.',
+        won: 'Dreid\u2019s cloak hangs in rags, and Dreid falls back into the gray toward something very large.',
         intro: 'Dreid, in a cloak of gold that turns every Blade. Match five Lantern gems to tear it for three foe turns. Abilities strike through it, and Blades bite deeper while it hangs torn. Ouldeon has left his chair for this one.',
         after: 'The ground began to shake, slowly, the way it does when something is walking that should not be able to.' },
       { id: 'c9b5', name: 'Vile', foes: ['vile'], at: [50, 26], iron: 15, boss: true, hp: 1.55, guest: 'alance',
-        won: 'Vile is driven off, back into the grey, and Dreid with it. The Wither front breaks.',
+        won: 'Vile is driven off, back into the gray, and Dreid with it. The Wither front breaks.',
         intro: 'Vile, in hydrium armor eight points thick. Every three Tide gems matched crack a point of it. Alance has come to help. Vile cannot be killed tonight, only driven off. The light shines upon us today.',
         after: '' },
     ],
@@ -386,6 +386,8 @@ export function blankCamp() {
     trials: { last: '', won: 0, streak: 0 }, // Today's Trial: the last day won, how many in all, days in a row
     keys: 0, // The Fox's vault keys found (three open it)
     deeds: {}, // deed id -> done (the camp's book of deeds)
+    met: {}, // foe id -> 1, once the company has faced it (Ouldeon's bestiary)
+    beaten: {}, // foe id -> how many the company has beaten or freed
     vaults: 0, // vaults opened
   };
 }
@@ -421,6 +423,7 @@ export function checkCamp(c) {
   if (c.bounties && typeof c.bounties === 'object') for (const [k, v] of Object.entries(c.bounties)) if (/^c\d{1,2}$/.test(k) && n(v, 1e6) !== null) out.bounties[k] = n(v, 1e6);
   if (typeof c.playtest === 'boolean') out.playtest = c.playtest;
   if (n(c.keys, KEYS_MAX) !== null) out.keys = n(c.keys, KEYS_MAX);
+  for (const key of ['met', 'beaten']) if (c[key] && typeof c[key] === 'object') for (const [k, v] of Object.entries(c[key])) if (/^[a-z]{2,20}$/.test(k) && n(v, 1e7) !== null) out[key][k] = n(v, 1e7);
   if (c.deeds && typeof c.deeds === 'object') for (const k of Object.keys(c.deeds)) if (/^[a-z0-9]{2,20}$/.test(k) && c.deeds[k]) out.deeds[k] = 1;
   if (n(c.vaults, 1e6) !== null) out.vaults = n(c.vaults, 1e6);
   if (c.kit && typeof c.kit === 'object') for (const [k, v] of Object.entries(c.kit)) if (/^[a-z]{2,20}$/.test(k) && Array.isArray(v) && v.length === 2 && v.every((x) => typeof x === 'string' && /^[a-z]{2,20}$/.test(x))) out.kit[k] = [...v];
@@ -672,7 +675,7 @@ export function jobFor(camp, ch, won = camp.bounties[ch.id] || 0) {
 // "other ideas you have to make it more fun"). It opens after chapter 2.
 export const TWISTS = {
   double: { name: 'Sharp blades', text: 'Blades strike half again as hard, for both sides.' },
-  creep: { name: 'Thick grey', text: 'The Wither creeps every foe turn, a tile more each time.' },
+  creep: { name: 'Thick gray', text: 'The Wither creeps every foe turn, a tile more each time.' },
   swift: { name: 'Quick hands', text: 'Every ability costs 2 less mana.' },
   haste: { name: 'Restless foes', text: 'Every foe moves a turn sooner.' },
 };
@@ -709,7 +712,7 @@ export function roadBattle(camp) {
     startWither: Math.min(22, 4 + Math.round(1.5 * k)), grow: Math.max(3, 8 - Math.floor(k / 3)), hp: +((0.6 + 0.05 * k + 0.025 * Math.max(0, k - 12)) * (boss ? 0.6 : 1)).toFixed(2),
     iron: 1 + Math.floor(k / 3), purse: 10 + 5 * k,
     intro: k === 1 ? 'The Long Road: one battle after another, the Wither heavier at every mile, a boss every fifth. A fall ends the walk, and the farthest mile is kept.'
-      : boss ? `Mile ${k}. Something big is waiting on the road.` : `Mile ${k}. The grey is thicker here.`,
+      : boss ? `Mile ${k}. Something big is waiting on the road.` : `Mile ${k}. The gray is thicker here.`,
   };
 }
 
@@ -801,6 +804,7 @@ export const DEEDS = [
   { id: 'side5', name: 'Loose ends', text: 'Win five bounties or jobs.', pay: { iron: 3 }, done: (c) => sideWins(c) >= 5, count: (c) => [sideWins(c), 5] },
   { id: 'trial3', name: 'Three days running', text: 'Win Today\u2019s Trial three days in a row.', pay: { key: 1 }, done: (c) => c.trials.streak >= 3, count: (c) => [Math.min(3, c.trials.streak), 3] },
   { id: 'road10', name: 'The long way round', text: 'Reach mile 10 of the Long Road.', pay: { key: 1 }, done: (c) => c.road.best >= 10, count: (c) => [Math.min(10, c.road.best), 10] },
+  { id: 'met12', name: 'Know your foe', text: 'Face twelve kinds of foe.', pay: { crowns: 40 }, done: (c) => Object.keys(c.met).length >= 12, count: (c) => [Object.keys(c.met).length, 12] },
   { id: 'hoard', name: 'The Fox\u2019s hoard', text: 'Make a hoard in the vault.', pay: { crowns: 80 }, done: (c, e) => e.best >= 7 },
   { id: 'vault200', name: 'Counting house', text: 'Count 200 Crowns from one vault.', pay: { crowns: 50 }, done: (c, e) => !!e.vault && e.vault.crowns >= 200 },
   { id: 'vile', name: 'Driven off', text: 'Drive Vile from the Wither front.', pay: { crowns: 150, key: 1 }, done: (c) => !!c.won.c9b5 },
@@ -821,3 +825,34 @@ export function checkDeeds(camp, ev = {}) {
   return out;
 }
 export const payText = (p) => [p.crowns ? `${p.crowns} Crowns` : '', p.iron ? `${p.iron} Iron` : '', p.key ? `a vault key` : ''].filter(Boolean).join(' and ');
+
+// ---------- Ouldeon's bestiary ----------
+// Every kind of foe the company has faced, with what Ouldeon knows of it (the plan's draft, the milestone after
+// Eric's "proceed", 27 Dec). Dreid, Vile and Andanna are written without pronouns.
+export const LORE = {
+  farmhand: 'They were somebody\u2019s neighbors once. The Wither took the color from their eyes, not who they were. Beat them with Simonus standing, and they remember.',
+  dockhand: 'Taken on the docks of Saltmere, still in their tar-stained canvas. The sea air did not save them, but the Song can.',
+  skirmisher: 'Augers dive at whatever is nearest. Bird-headed, quick, and never alone for long.',
+  seer: 'A seer\u2019s cry leaves gray ash wherever it lands. Deal with the seer first, and the board stays yours.',
+  golem: 'Rock that walks. It is slow, it is patient, and it hits like a falling wall.',
+  rockgolem: 'The golems of Ashenmoor are cut from the deep seam, and they drop stone wherever they please.',
+  guard: 'Lord Breck pays his guards to watch, not to fight. When one counts down to the alarm, it means it.',
+  watchman: 'Paid by the head, they said. Whose heads, the watchmen never did say.',
+  hound: 'Wither hounds run ahead of the garrison, and they go for the back of the line.',
+  ironclad: 'Under the helmets, farm folk from the valley. The armor turns most Blades; aim through it, or around it.',
+  mender: 'A mender keeps the others standing. Break the mender, and the line breaks after.',
+  greatauger: 'The largest Auger anyone had seen, and the loudest. Its cry calls the others to it.',
+  warcaller: 'Where the Warcaller flies, the other Augers dive. Silence it, and they scatter.',
+  breck: 'Lord Breck counts everything twice and trusts nothing once. Catch him before he reaches the window.',
+  captain: 'Once the taken had a captain, they marched. Free the captain, and the march falls apart.',
+  oldstone: 'Older than the mines, older than the villages above them. When it shakes, the whole company feels it.',
+  siegeseer: 'The old seer who led the siege of Greyveil: ash, a gray tide, and talons.',
+  andanna: 'The officer of the Narrows. Hounds at the heel, a command for every turn, and a blade that knows the work.',
+  dreid: 'Golden robes, cold gold light, and a cloak no Blade can cut until a Lantern tears it.',
+  vile: 'Five hundred feet of hydrium. Vile cannot be beaten here, only driven off, and only once the Tide has cracked the plates.',
+};
+export function meetFoe(camp, id) { if (FOES[id] || /^[a-z]{2,20}$/.test(id)) camp.met[id] = 1; }
+// After a battle: everyone faced is met, and everyone beaten or freed is counted.
+export function noteFoes(camp, foes) {
+  for (const f of foes) { meetFoe(camp, f.id); if (f.life <= 0) camp.beaten[f.id] = (camp.beaten[f.id] || 0) + 1; }
+}

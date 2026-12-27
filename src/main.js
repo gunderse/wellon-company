@@ -276,7 +276,7 @@ function roundRect(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect ? ctx.roundRe
 function draw() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, cw, ch);
-  // The tray changes with the chapter (the plan): carved oak at home, sea planks at Saltmere, grey stone
+  // The tray changes with the chapter (the plan): carved oak at home, sea planks at Saltmere, gray stone
   // at Greyveil, ash at the Wither front. Drawn here, so it needs no painting.
   const T = tray;
   const tx = padX * 0.35, ty = padTop - padX * 0.65, tw = cw - padX * 0.7, th = ch - ty - padX * 0.35;
@@ -829,7 +829,7 @@ async function animSwap(a, b2, back = false) {
   }
 }
 function nudge(a, b2) {
-  // A Wither tile can't move: nothing swaps, the grey tile shakes where it is, and a word says why.
+  // A Wither tile can't move: nothing swaps, the gray tile shakes where it is, and a word says why.
   for (const [r, c] of [a, b2]) {
     const g = B.board.grid[r][c];
     if (g.t !== WITHER) continue;
@@ -902,7 +902,7 @@ async function animStep(st, res, chain) {
   if (chain >= 2) chainText = { text: `Chain \u00d7${chain}`, t0: now };
   // Every gem that someone gains flies to them (Eric, 25 Dec): mana to the heroes who take it, Blades to
   // whoever strikes with them (the hero in front on your move, the foe in front on theirs), a foe's own
-  // colour to that foe when it hurries its move, Tide to hydrium it cracks, Lantern to a cloak it tears,
+  // color to that foe when it hurries its move, Tide to hydrium it cracks, Lantern to a cloak it tears,
   // Crowns to the purse.
   const pool = {};
   for (const x of st.cleared) (pool[x.t] = pool[x.t] || []).push(x);
@@ -1067,7 +1067,7 @@ async function useAbility(heroId, abilityId) {
   if (a.target === 'gem') {
     picking = { hero: heroId, ability: abilityId };
     $('pick').hidden = false;
-    $('picktext').innerHTML = `<img src="${a.icon}" alt=""><span><b>Tap a gem</b>Every gem of that colour becomes a Blade.</span>`;
+    $('picktext').innerHTML = `<img src="${a.icon}" alt=""><span><b>Tap a gem</b>Every gem of that color becomes a Blade.</span>`;
     document.body.classList.add('pickgem');
     setTurn(); refresh();
     return;
@@ -1212,7 +1212,8 @@ function title() {
     <p class="lede">Chapter ${CHN}, ${ch.name}. ${won ? `${won} of ${ch.battles.length} battles won.` : 'Ouldeon has a tale to tell.'}</p>
     <div class="pills">${['gentle', 'steady', 'hard'].map((l) => `<button class="pill ${l === lv ? 'on' : ''}" data-lv="${l}">${cap(l)}</button>`).join('')}</div>
     <div class="row">${btn('begin', started ? 'Carry on' : 'Begin the tale', 'primary gold')}</div>
-    ${C.trialOpen(camp()) ? (() => { const t = C.trialFor(camp()), k = camp().trials; return `<div class="row">${btn('trial', `Today\u2019s Trial \u00b7 ${C.TWISTS[t.twist].name}${t.done ? ' \u00b7 won today' : k.streak > 1 && k.last === C.dayBefore(t.trial) ? ` \u00b7 ${k.streak} days in a row` : ''}`, t.done ? 'ghost' : 'ghost trialbtn')}</div>`; })() : ''}
+    ${C.trialOpen(camp()) ? (() => { const t = C.trialFor(camp()), k = camp().trials; return `<div class="row">${btn('trial', `<img class="bi" src="art/tw-${t.twist}.webp" alt="">Today\u2019s Trial \u00b7 ${C.TWISTS[t.twist].name}${t.done ? ' \u00b7 won today' : k.streak > 1 && k.last === C.dayBefore(t.trial) ? ` \u00b7 ${k.streak} days in a row` : ''}`, t.done ? 'ghost' : 'ghost trialbtn')}</div>`; })() : ''}
+    ${Object.keys(camp().met).length ? `<div class="row">${btn('bestiary', '<img class="bi" src="art/md-tale.webp" alt="">Ouldeon\u2019s bestiary', 'ghost')}</div>` : ''}
     ${C.vaultOpen(camp()) ? `<div class="row">${btn('vault', `<img class="bi" src="art/ic-vault.webp" alt="">The Fox\u2019s vault \u00b7 ${camp().keys} of ${C.KEYS_FOR_VAULT} keys`, camp().keys >= C.KEYS_FOR_VAULT ? 'ghost trialbtn' : 'ghost')}</div>` : ''}
     ${C.roadOpen(camp()) ? `<div class="row">${btn('road', `The Long Road${camp().road.best ? ` \u00b7 best mile ${camp().road.best}` : ''}`, 'ghost')}</div>` : ''}
     <div class="row small">${btn('howto', 'How to play', 'ghost')}${btn('settings', 'Settings', 'ghost')}<a class="ghost book" href="${LIBRARY_URL}"><img src="art/ui-md-ledger.webp" alt="">Library</a></div>
@@ -1226,6 +1227,7 @@ function title() {
   on('road', () => { sfx.pick(); intro(C.roadBattle(camp())); });
   on('trial', () => { sfx.pick(); intro(C.trialFor(camp())); });
   on('vault', () => { sfx.pick(); vaultIntro(title); });
+  on('bestiary', () => { sfx.pick(); bestiary(title); });
   on('howto', () => howto(title));
   on('settings', () => settings(title));
 }
@@ -1328,6 +1330,7 @@ function intro(b, quiet = false) {
   dialog(`
     <button class="close" id="x" aria-label="Back to the map"></button>
     <div class="h">${b.name}</div>
+    ${b.trial ? `<div class="twist"><img src="art/tw-${b.twist}.webp" alt=""><img src="art/ic-trial.webp" alt=""><span><b>${C.TWISTS[b.twist].name}</b>${C.TWISTS[b.twist].text}</span></div>` : ''}
     ${b.goal ? `<div class="goalline">${goalTiles(b.goal.need, null)}<span class="gmoves">${b.goal.moves} moves</span></div>` : ''}
     ${b.heist ? `<div class="goalline"><span class="gtile"><span class="lockicon"></span><b>${b.heist.locks}</b> locks to pick</span></div>` : ''}
     ${(b.foes || []).length ? `<div class="foeline">${b.foes.map((id) => { const d = Bt.FOES[id]; return `<div class="fi"><img class="bigpic" src="${d.pic}" alt=""><b>${d.short}</b><span>${(d.moves || [d.move]).map((m) => `${m.name}: ${m.text}`).join('; then ')}, every ${d.move.every} turns</span></div>`; }).join('')}</div>` : ''}
@@ -1357,7 +1360,7 @@ function intro(b, quiet = false) {
 // What a lost battle taught the company, for its next try (balance pass, 25 Dec: a heist and a forgery learn too).
 function gritLine(b, g) {
   if (b.type === 'heist') return `The company knows the house now: the alarm comes ${g} turn${g > 1 ? 's' : ''} later.`;
-  if (b.type === 'forgery') return `Pike has practised the hand: ${g} more move${g > 1 ? 's' : ''} for the forgery.`;
+  if (b.type === 'forgery') return `Pike has practiced the hand: ${g} more move${g > 1 ? 's' : ''} for the forgery.`;
   return `The company has learned these foes: they start with ${g * 5}% less Life.`;
 }
 // A forgery's list: each gem it needs, with how many so far.
@@ -1373,6 +1376,7 @@ function start(b, seed = null) {
   if (militia) Save.save(S);
   picking = null; $('pick').hidden = true; document.body.classList.remove('pickfoe', 'pickgem');
   B = Bt.newBattle({ seed: sd, fight: b, party: C.partyFor(camp(), b), level: S.settings.level, stats: (id) => C.heroStats(id, camp()), memory: camp().memory, militia, grit: camp().grit[b.id] || 0 });
+  for (const f of B.foes) C.meetFoe(camp(), f.id);
   vis.clear(); dying = []; parts = []; beams = []; flashes = [];
   document.body.dataset.screen = 'battle';
   document.body.dataset.party = B.heroes.length;
@@ -1437,6 +1441,7 @@ function finish() {
   const ups = C.gainXp(c, B.heroes.map((x) => x.id), b, won);
   got.push(...ups.map((u) => ({ kind: 'level', ...u })));
   const standing = B.heroes.filter(Bt.alive).length;
+  C.noteFoes(c, B.foes);
   // The book of deeds: anything this battle finished pays now.
   const alarms = B.foes.filter((f) => Bt.alive(f) && f.move && f.move.alarm).map((f) => f.left);
   const deeds = C.checkDeeds(c, { won, b, chain: B.maxChain || 0, fives: B.fives || 0, standing, of: B.heroes.length, foes: B.foes.length, alarmLeft: alarms.length ? Math.min(...alarms) : 9, movesLeft: B.goal ? B.goal.left : 0 });
@@ -1486,9 +1491,33 @@ function finish() {
   // A hero who levelled up gets a moment of their own first (Eric, 25 Dec): fanfare, portrait, stats climbing.
   setTimeout(() => revealLevels(ups, pre, showEnd), 900);
 }
+// ---------- Ouldeon's bestiary: every foe faced, with what Ouldeon knows (the plan's draft) ----------
+function bestiary(back, open = null) {
+  const c = camp(), ids = Object.keys(Bt.FOES), met = ids.filter((id) => c.met[id]);
+  if (open) {
+    const f = Bt.FOES[open], moves = f.moves || [f.move];
+    dialog(`
+      <button class="close" id="x" aria-label="Back"></button>
+      <div class="h">${f.name}</div>
+      <div class="bhead"><img class="bigpic" src="${f.pic}" alt=""><div class="bstats"><span>Life <b>${f.life}</b></span><span>Attack <b>${f.attack}</b></span><span>Armor <b>${f.armor || 0}</b></span><span class="fcolour"><img src="${gemIcon(f.colour)}" alt="">${KIND_NAMES[f.colour]}</span>${f.processed ? '<span class="taken">One of the taken</span>' : ''}${f.boss ? '<span class="bossmark">A chapter\u2019s boss</span>' : ''}</div></div>
+      <p class="said"><img src="art/pt-ouldeon.webp" alt="">${C.LORE[open] || ''}</p>
+      <div class="bmoves">${moves.map((m) => `<div><b>${m.name}</b><span>${m.text}, every ${m.every} foe turns.</span></div>`).join('')}</div>
+      <p class="learned">Beaten or freed: ${c.beaten[open] || 0}. With Life and Attack as they are on Steady; later chapters make them tougher.</p>
+      <div class="row pinned">${btn('bback', 'Back to the bestiary', 'primary gold')}</div>`, 'intro bestiary');
+    on('x', () => bestiary(back)); on('bback', () => bestiary(back));
+    return;
+  }
+  dialog(`
+    <button class="close" id="x" aria-label="Back"></button>
+    <div class="h">Ouldeon\u2019s bestiary</div>
+    <p class="note">Faced so far: <b>${met.length} of ${ids.length}</b>. Tap one to read what Ouldeon knows.</p>
+    <div class="bgrid">${ids.map((id) => { const f = Bt.FOES[id], m = !!c.met[id]; return `<button class="bcard ${m ? '' : 'unmet'} ${f.boss ? 'boss' : ''}" data-f="${id}" ${m ? '' : 'disabled'}><img src="${f.pic}" alt=""><b>${m ? f.short : '?'}</b>${m ? `<i>${c.beaten[id] || 0}</i>` : ''}</button>`; }).join('')}</div>`, 'intro bestiary');
+  overlay.querySelectorAll('.bcard[data-f]').forEach((x) => x.addEventListener('click', () => { sfx.pick(); bestiary(back, x.dataset.f); }));
+  on('x', back);
+}
 // ---------- The Fox's vault: a treasure board of its own (Eric, 26 Dec) ----------
 // Eric's painted treasure (art kit sheet coo-22, Prompt 20). The key borrows the lock until Prompt 19 is painted.
-const KEY_ICON = 'art/ic-lock.webp';
+const KEY_ICON = 'art/ic-key.webp';
 const VAULT_ART = VT.TIERS.map((t) => `art/vt-${t.id}.webp`);
 const vArt = (t) => (t === VT.HOURGLASS ? 'art/vt-hourglass.webp' : VAULT_ART[t]);
 function keyTold(kind, then) {
@@ -1570,7 +1599,7 @@ function vUp(e) {
   if (VS.lf) { VS.lf = false; $('vlf').classList.remove('on'); return vLift(d.at); }
   const dx = e.clientX - d.x, dy = e.clientY - d.y;
   if (Math.hypot(dx, dy) > VS.cell * 0.35) { const to = Math.abs(dx) > Math.abs(dy) ? [d.at[0], d.at[1] + Math.sign(dx)] : [d.at[0] + Math.sign(dy), d.at[1]]; return vTry(d.at, to); }
-  // Tap one piece, then a neighbour.
+  // Tap one piece, then a neighbor.
   if (VS.sel && Math.abs(VS.sel[0] - d.at[0]) + Math.abs(VS.sel[1] - d.at[1]) === 1) { const a = VS.sel; vSelect(null); return vTry(a, d.at); }
   vSelect(VS.sel && VS.sel[0] === d.at[0] && VS.sel[1] === d.at[1] ? null : d.at);
 }
@@ -1696,7 +1725,7 @@ function revealLevels(ups, pre, then) {
   sfx.fanfare();
   dialog(`
     <div class="lvrays" aria-hidden="true"></div>
-    <div class="lvhead"><span class="lvring"><img src="${H.pic}" alt=""></span><b class="lvnum">Level <i>${u.level}</i></b><span class="lvname">${H.name}</span></div>
+    <div class="lvhead"><img class="lvcrest" src="art/ic-levelup.webp" alt=""><span class="lvring"><img src="${H.pic}" alt=""></span><b class="lvnum">Level <i>${u.level}</i></b><span class="lvname">${H.name}</span></div>
     <div class="lvstats">${rows.map(([k, label], i) => `<div class="lvst" style="--d:${0.5 + i * 0.25}s"><span>${label}</span><b data-from="${was[k] || 0}" data-to="${now[k] || 0}">${was[k] || 0}</b><em>+${(now[k] || 0) - (was[k] || 0)}</em></div>`).join('') || '<p class="note">Stronger in ways the numbers don\u2019t show yet.</p>'}</div>
     ${learned ? `<div class="lvnew" style="--d:${0.6 + rows.length * 0.25}s"><img src="${learned.icon}" alt=""><span><b>Learns ${learned.name}</b>${learned.text} At the camp, choose which two abilities ${H.short} brings.</span></div>` : ''}
     ${pick ? `<div class="lvnew" style="--d:${0.7 + rows.length * 0.25}s"><img src="${pick.ability.icon}" alt=""><span><b>A choice at the camp</b>How ${pick.ability.name} grows: cheaper, or half charged at the start of every battle.</span></div>` : ''}
@@ -1736,8 +1765,8 @@ function statDiff(a, b) { return statChanges(a, b).map((d) => `${d.label} ${d.fr
 const WEAPON_ICON = { erwin: 'art/wp-erwin.webp', gideon: 'art/wp-gideon.webp', pike: 'art/wp-pike.webp', fox: 'art/wp-fox.webp', simonus: 'art/wp-simonus.webp', eryss: 'art/wp-eryss.webp' };
 const armorIcon = (id, t) => `art/ar-${id}-${Math.min(2, t)}.webp`;
 const ARMOR_ICON = new Proxy({}, { get: (_, id) => armorIcon(id, camp().gear[id] ? camp().gear[id].armor : 0) });
-// Painted charms; the Ember charm shows its gem until Prompt 19's art comes.
-const CHARM_ART = new Set(['oak', 'tide', 'lantern', 'shade']);
+// Painted charms (the Ember, Crown and Blade charms from Prompt 19).
+const CHARM_ART = new Set(['oak', 'tide', 'lantern', 'shade', 'ember', 'crown', 'blade']);
 function charmIcon(id) { return CHARM_ART.has(id) ? `art/ch-${id}.webp` : `art/gem-${id}.webp`; }
 function keepsakeIcon(id) { return `art/ks-${id}.webp`; }
 const coin = (c) => `<img src="${gemIcon(6)}" alt="Crowns">${c.crowns}<img src="art/ic-iron.webp" alt="Iron">${c.iron}`;
@@ -1946,8 +1975,8 @@ function howto(back) {
     <ul class="how">
       <li><img src="${gemIcon(0)}" alt="">Swap two touching gems to make a line of three or more. Drag, or tap one and then the other.</li>
       <li><img src="${gemIcon(5)}" alt="">Blades strike the front foe with your front hero\u2019s Attack. Five in a line is a heavy blow.</li>
-      <li><img src="${gemIcon(3)}" alt="">Each hero fills from two colours. Tap a hero to see and use their two abilities. Quick ones keep your turn.</li>
-      <li><img src="${gemIcon(7)}" alt="">Wither tiles can\u2019t move. Match beside one to clear it. They spread each foe turn, and a third of the board grey halves your mana.</li>
+      <li><img src="${gemIcon(3)}" alt="">Each hero fills from two colors. Tap a hero to see and use their two abilities. Quick ones keep your turn.</li>
+      <li><img src="${gemIcon(7)}" alt="">Wither tiles can\u2019t move. Match beside one to clear it. They spread each foe turn, and a third of the board gray halves your mana.</li>
       <li><span class="xt">!</span>Each foe shows its next move and how many turns until it lands. Tap a foe to see what that move will do and to make it your target.</li>
       <li><span class="xt">+1</span>A line of four, or an L or T, gives another turn. A line of five leaves a Spark that clears its row and column.</li>
       <li><span class="xt">\u2193</span>The row above the board falls next. The foes see that row and nothing more.</li>

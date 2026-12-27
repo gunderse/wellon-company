@@ -2,9 +2,9 @@
 // against up to three foes. Every name, number and line here is Claude's draft for Eric to change.
 import { SIZE, EMBER, OAK, TIDE, LANTERN, SHADE, BLADE, CROWN, WITHER, COLOURS, newBoard, step, allMoves, swapCells, swapMatches, reshuffle, hasMove, lookahead, rng, removeCells, spreadWither, layWither, layLocks, layStone, layColumn, bloomWither, witherCount, dealRow, nextRow } from './board.js';
 
-export const VERSION = '0.21.0';
+export const VERSION = '0.22.0';
 export const MANA_MAX = 16;
-// Once a third of the board is grey, every colour match gives half the mana.
+// Once a third of the board is gray, every color match gives half the mana.
 export const CHOKE = Math.ceil((SIZE * SIZE) / 3);
 
 // ---------- the heroes ----------
@@ -13,26 +13,26 @@ export const HEROES = {
   erwin: { id: 'erwin', role: 'Blacksmith of Dove\u2019s Landing', name: 'Erwin Teluron', short: 'Erwin', pic: 'art/pt-erwin.webp', life: 110, attack: 9, armor: 2, colours: [EMBER, OAK],
     abilities: [
       { id: 'emberstrike', name: 'Ember Strike', cost: 10, target: 'foe', icon: 'art/ab-emberstrike.webp', text: 'Strike your target for twice Erwin\u2019s Attack, and every Blade on the board turns to Ember.' },
-      { id: 'hammerfall', name: 'Hammerfall', cost: 11, learn: true, icon: 'art/fx-fireburst.webp', text: 'The hammer comes down on the whole line: every foe takes one and a half times Erwin\u2019s Attack, less its Armor.' },
+      { id: 'hammerfall', name: 'Hammerfall', cost: 11, learn: true, icon: 'art/ab-hammerfall.webp', text: 'The hammer comes down on the whole line: every foe takes one and a half times Erwin\u2019s Attack, less its Armor.' },
       { id: 'holdline', name: 'Hold the Line', cost: 12, icon: 'art/ab-holdline.webp', text: 'For three foe turns, Erwin takes every blow meant for the company, with 3 more Armor.' },
     ] },
   gideon: { id: 'gideon', role: 'The last of the forestmen', name: 'Gideon Castell', short: 'Gideon', pic: 'art/pt-gideon.webp', life: 80, attack: 7, armor: 1, colours: [OAK, LANTERN],
     abilities: [
       { id: 'longbow', name: 'Longbow Shot', cost: 8, target: 'foe', icon: 'art/ab-longbow.webp', text: 'An arrow at any foe, not only the front one: two and a half times Gideon\u2019s Attack, and Armor doesn\u2019t stop it.' },
       { id: 'cover', name: 'Forest Cover', cost: 6, quick: true, icon: 'art/ab-cover.webp', text: 'For two foe turns no foe can strike Gideon. Your turn goes on.' },
-      { id: 'volley', name: 'Volley', cost: 9, learn: true, icon: 'art/fx-arrow.webp', text: 'Three arrows at once, each at a foe of its own: Gideon\u2019s Attack each, and Armor doesn\u2019t stop them.' },
+      { id: 'volley', name: 'Volley', cost: 9, learn: true, icon: 'art/ab-volley.webp', text: 'Three arrows at once, each at a foe of its own: Gideon\u2019s Attack each, and Armor doesn\u2019t stop them.' },
     ] },
   pike: { id: 'pike', role: 'Forger, of the ship the Wren', name: 'Pike Daggert', short: 'Pike', pic: 'art/pt-pike.webp', life: 70, attack: 5, armor: 0, colours: [EMBER, TIDE],
     abilities: [
-      { id: 'orders', name: 'Forged Orders', cost: 12, target: 'gem', icon: 'art/ab-orders.webp', text: 'Tap a gem: every gem of that colour becomes a Blade.' },
+      { id: 'orders', name: 'Forged Orders', cost: 12, target: 'gem', icon: 'art/ab-orders.webp', text: 'Tap a gem: every gem of that color becomes a Blade.' },
       { id: 'fineprint', name: 'Fine Print', cost: 6, quick: true, target: 'foe', icon: 'art/ab-fineprint.webp', text: 'Your target\u2019s next move comes two turns later. Your turn goes on.' },
-      { id: 'coin', name: 'Counterfeit Coin', cost: 7, learn: true, icon: 'art/gem-crown.webp', text: 'Five gems on the board become Crowns. Crowns that line up pay out, and four in a line earns an extra turn.' },
+      { id: 'coin', name: 'Counterfeit Coin', cost: 7, learn: true, icon: 'art/ab-coin.webp', text: 'Five gems on the board become Crowns. Crowns that line up pay out, and four in a line earns an extra turn.' },
     ] },
   fox: { id: 'fox', role: 'Nobleman by day, thief by night', name: 'The Fox', short: 'The Fox', pic: 'art/pt-fox.webp', life: 75, attack: 6, armor: 0, colours: [SHADE, LANTERN],
     abilities: [
       { id: 'fingers', name: 'Light Fingers', cost: 8, target: 'foe', icon: 'art/ab-fingers.webp', text: 'Lift a purse: your target\u2019s next move comes a turn later, you take 12 Crowns, and it takes The Fox\u2019s Attack in harm.' },
       { id: 'lock', name: 'Pick the Lock', cost: 6, quick: true, icon: 'art/ab-lock.webp', text: 'Clears up to six Wither tiles, or stone. Your turn goes on.' },
-      { id: 'smoke', name: 'Smoke and Mirrors', cost: 8, quick: true, learn: true, icon: 'art/fx-puff.webp', text: 'Every foe\u2019s next move comes a turn later. Your turn goes on.' },
+      { id: 'smoke', name: 'Smoke and Mirrors', cost: 8, quick: true, learn: true, icon: 'art/ab-smoke.webp', text: 'Every foe\u2019s next move comes a turn later. Your turn goes on.' },
     ] },
 };
 // Chapter 5's bard. The plan's draft: his song gives the taken back their memories and takes his own,
@@ -41,14 +41,14 @@ HEROES.simonus = { id: 'simonus', role: 'A bard with no past he remembers', name
   abilities: [
     { id: 'song', name: 'The Song That Remembers', cost: 14, target: 'foe', memory: true, icon: 'art/ab-song.webp', text: 'Heals every hero for 16. Your target, if it\u2019s one of the taken at half Life or less (a quarter, for a captain), remembers who it was and is freed.' },
     { id: 'tune', name: 'Campfire Tune', cost: 7, quick: true, icon: 'art/ab-tune.webp', text: 'For the next three foe turns, every hero is healed for 5 after the foes move. Your turn goes on.' },
-    { id: 'verse', name: 'Rousing Verse', cost: 9, learn: true, icon: 'art/fx-sparks.webp', text: 'A marching verse: every other hero gains 4 mana.' },
+    { id: 'verse', name: 'Rousing Verse', cost: 9, learn: true, icon: 'art/ab-verse.webp', text: 'A marching verse: every other hero gains 4 mana.' },
   ] };
 // Chapter 7's warden (canon: Eryss, twelfth warden of Greyveil, reads the stars; free to travel, Eric).
 HEROES.eryss = { id: 'eryss', role: 'Twelfth Warden of Greyveil', name: 'Eryss', short: 'Eryss', pic: 'art/pt-eryss.webp', life: 68, attack: 5, armor: 0, colours: [LANTERN, SHADE],
   abilities: [
     { id: 'stars', name: 'Read the Stars', cost: 6, quick: true, target: 'stars', icon: 'art/ab-stars.webp', text: 'See another row beside the one about to fall, and choose which of the two falls next. Your turn goes on.' },
     { id: 'ward', name: 'The Ward', cost: 10, icon: 'art/ab-ward.webp', text: 'For the next foe turn, every blow on the company is turned aside.' },
-    { id: 'starfall', name: 'Starfall', cost: 11, target: 'foe', learn: true, icon: 'art/fx-wardring.webp', text: 'A star comes down on your target: twice Eryss\u2019s Attack, Armor doesn\u2019t stop it, and a cloak it strikes is torn.' },
+    { id: 'starfall', name: 'Starfall', cost: 11, target: 'foe', learn: true, icon: 'art/ab-starfall.webp', text: 'A star comes down on your target: twice Eryss\u2019s Attack, Armor doesn\u2019t stop it, and a cloak it strikes is torn.' },
   ] };
 // What the Song costs Simonus each time, out of MEMORY_MAX. It doesn't come back.
 export const MEMORY_MAX = 100, SONG_MEMORY = 3;
@@ -57,7 +57,7 @@ export const PARTY = ['erwin', 'gideon', 'pike', 'fox'];
 export const WITHER_PACE = { spread: Number(globalThis.process?.env?.W_SPREAD ?? 1), every: Number(globalThis.process?.env?.W_EVERY ?? 2) };
 
 // ---------- the foes ----------
-// Each foe shows its next move and how many foe turns until it lands. A foe whose colour the foes
+// Each foe shows its next move and how many foe turns until it lands. A foe whose color the foes
 // match on their turn brings its move one turn nearer.
 export const FOES = {
   farmhand: { id: 'farmhand', name: 'Processed farmhand', short: 'Farmhand', pic: 'art/pt-processed.webp', life: 55, attack: 6, armor: 0, colour: OAK, processed: true,
@@ -123,7 +123,7 @@ FOES.rockgolem.move = FOES.rockgolem.moves[0];
 FOES.siegeseer = { id: 'siegeseer', name: 'The Auger Siege-Seer', short: 'Siege-Seer', pic: 'art/pt-siegeseer.webp', life: 280, attack: 10, armor: 1, colour: LANTERN, boss: true,
   moves: [
     { id: 'ashstorm', name: 'Ash Storm', every: 3, text: 'lays five Wither tiles', lay: 5 },
-    { id: 'greytide', name: 'Grey Tide', every: 4, text: 'makes the Wither spread three times at once', spreadNow: 3 },
+    { id: 'greytide', name: 'Gray Tide', every: 4, text: 'makes the Wither spread three times at once', spreadNow: 3 },
     { id: 'talon', name: 'Talon Sweep', every: 3, text: 'rakes the front hero', k: 2.6, heavy: true },
   ] };
 FOES.siegeseer.move = FOES.siegeseer.moves[0];
@@ -194,9 +194,9 @@ export const GUESTS = {
 };
 export const FIGHTS = [
   { id: 'doves', name: 'The edge of Dove\u2019s Landing', foes: ['farmhand', 'farmhand'], intro: 'Two of the village\u2019s own, taken by the Wither, black-eyed and slow.' },
-  { id: 'augers', name: 'Augers on the road', foes: ['skirmisher', 'seer'], intro: 'Bird-headed and quick. The seer\u2019s cry leaves grey ash wherever it lands.' },
+  { id: 'augers', name: 'Augers on the road', foes: ['skirmisher', 'seer'], intro: 'Bird-headed and quick. The seer\u2019s cry leaves gray ash wherever it lands.' },
   { id: 'three', name: 'Three at once', foes: ['skirmisher', 'farmhand', 'seer'], intro: 'They come together this time.' },
-  { id: 'golem', name: 'The stone guard', foes: ['golem', 'seer'], intro: 'Nine feet of rock that walks, and an Auger behind it greying the ground.' },
+  { id: 'golem', name: 'The stone guard', foes: ['golem', 'seer'], intro: 'Nine feet of rock that walks, and an Auger behind it graying the ground.' },
 ];
 
 // `fight` is an index into FIGHTS or a battle from the campaign. `stats(id)` gives a hero's stats with
@@ -230,7 +230,7 @@ export function newBattle({ seed = 1, fight = 0, party = PARTY, level = 'steady'
     return { ...d, key: id + i, max: life, life, move: d.move, step: 0, left: Math.max(1, d.move.every + i + delay + late - soon), sped: false, slips: 0 };
   });
   const wither = { spread: F.spread ?? WITHER_PACE.spread, every: F.spreadEvery ?? WITHER_PACE.every, grow: F.grow || 0 };
-  // A Trial's Thick grey twist: the Wither creeps every foe turn, and a tile more each time.
+  // A Trial's Thick gray twist: the Wither creeps every foe turn, and a tile more each time.
   if (F.twist === 'creep') { wither.every = 1; wither.spread = (wither.spread || 1) + 1; }
   const board = newBoard(seed), setup = rng(seed ^ 0x51ed);
   if (F.startWither) layWither(board, F.startWither, setup);
@@ -299,7 +299,7 @@ export function applyStep(B, st) {
   const out = { mana: [], hits: [], coin: 0, sped: [] };
   if (B.turn === 'hero') {
     const half = choked(B);
-    // Each gem's mana goes to the emptiest hero who uses that colour, so no one hero takes it all.
+    // Each gem's mana goes to the emptiest hero who uses that color, so no one hero takes it all.
     for (const k of COLOURS) {
       let n = half ? Math.floor(st.counts[k] / 2) : st.counts[k];
       const got = {};
@@ -341,9 +341,9 @@ export function applyStep(B, st) {
       for (const s of st.strikes) { const h = struckHero(B); if (h) out.hits.push(harmHero(B, h, Math.max(1, strikeHarm(me.attack, s) - armorOf(h)), s.longest >= 5)); }
       if (st.grazes) { const h = struckHero(B); if (h) out.hits.push({ ...harmHero(B, h, Math.max(1, st.grazes * grazeHarm(me.attack) - armorOf(h))), graze: true }); }
     }
-    // A foe whose colour was matched brings its move nearer, once a turn.
+    // A foe whose color was matched brings its move nearer, once a turn.
     // (Locks the foes' matches clear still count: The Fox is quick.)
-    // An alarm or an escape keeps its own time: matching that foe's colour doesn't hurry it.
+    // An alarm or an escape keeps its own time: matching that foe's color doesn't hurry it.
     for (const f of B.foes) if (alive(f) && !f.sped && !f.move.alarm && !f.move.escape && st.counts[f.colour] >= 3) { f.sped = true; out.sped.push(f.key); }
   }
   if (B.heist) B.heist.got = Math.min(B.heist.locks, B.heist.got + (st.locks || 0));
@@ -495,7 +495,7 @@ export function forecast(B, f) {
 }
 
 // ---------- the foes' turn, after their swap ----------
-// Each foe's move counts down; one whose colour was matched counts down twice. Then the Wither spreads.
+// Each foe's move counts down; one whose color was matched counts down twice. Then the Wither spreads.
 export function foesAct(B) {
   const acts = [];
   for (const f of B.foes) {
