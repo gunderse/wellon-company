@@ -127,12 +127,14 @@ export function findGroups(grid) {
     longest: G.longest,
     bent: G.h && G.v,
     size: G.keys.size,
+    // An L or T of five or more counts as a line of five: a Spark, a heavy blow, another turn (Eric, 27 Dec).
+    power: G.h && G.v && G.keys.size >= 5 ? Math.max(G.longest, 5) : G.longest,
     runs: G.runs,
   }));
 }
 
 // A group earns another turn when it has a line of four or more, or is an L or T.
-export const earnsTurn = (g) => g.longest >= 4 || g.bent;
+export const earnsTurn = (g) => g.power >= 4 || g.bent;
 
 export function swapCells(grid, a, b) {
   const t = grid[a[0]][a[1]];
@@ -189,13 +191,14 @@ export function step(b, at = null, refill = null) {
   for (const g of groups) {
     if (earnsTurn(g)) extra = true;
     for (const [r, c] of g.cells) clear.set(r * SIZE + c, grid[r][c]);
-    if (g.longest >= 5) {
-      // The Spark sits where the player moved, or in the middle of the long line.
+    if (g.power >= 5) {
+      // The Spark sits where the player moved, or in the middle of the long line, or where an L or T bends.
       let spot = null;
       if (at) spot = g.cells.find(([r, c]) => at.some(([ar, ac]) => ar === r && ac === c)) || null;
       if (!spot) {
         const run = g.runs.find((x) => x.cells.length >= 5);
-        spot = run.cells[Math.floor(run.cells.length / 2)];
+        if (run) spot = run.cells[Math.floor(run.cells.length / 2)];
+        else { const seen = new Map(); for (const x of g.runs) for (const [r, c] of x.cells) { const k = r * SIZE + c; seen.set(k, (seen.get(k) || 0) + 1); } const k = [...seen].find(([, n]) => n > 1); spot = k ? [Math.floor(k[0] / SIZE), k[0] % SIZE] : g.cells[0]; }
       }
       made.push({ r: spot[0], c: spot[1], t: g.t });
     }
@@ -247,7 +250,7 @@ export function step(b, at = null, refill = null) {
     sparks.push({ r: m.r, c: m.c, t: m.t, id: s.id });
   }
   // Blade groups strike; how hard depends on the longest line in each.
-  const strikes = groups.filter((g) => g.t === BLADE).map((g) => ({ size: g.size, longest: g.longest }));
+  const strikes = groups.filter((g) => g.t === BLADE).map((g) => ({ size: g.size, longest: g.power }));
   // Blades caught in a burst but not in a line still graze.
   const inLines = new Set(groups.flatMap((g) => g.cells.map(([r, c]) => r * SIZE + c)));
   const grazes = cleared.filter((x) => x.t === BLADE && !x.keep && !inLines.has(x.r * SIZE + x.c)).length;

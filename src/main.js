@@ -17,13 +17,17 @@ const OULDEON = 'music/ouldeon.mp3', BOSS = 'music/boss.mp3', HORNS = 'music/hor
 // "Gideon Tries Again and Remembers" is the last stand against Dreid and Vile. Stings from The Battle of Wellon.
 const BATTLE2 = 'music/battle2.mp3', LATEWAR = 'music/latewar.mp3', HEIST = 'music/heist.mp3', LASTSTAND = 'music/laststand.mp3';
 const STING = { won: 'music/st-win.mp3', lost: 'music/st-lose.mp3', boss: 'music/st-boss.mp3' };
+// Heists take turns between The Fox's theme and The Heist; forgeries between Pike's theme and The Heist
+// (Eric, 27 Dec). Each list plays its tracks one after another, starting from a different one each battle.
+const HEIST_LIST = () => [THEME.fox, HEIST], FORGERY_LIST = () => [THEME.pike, HEIST];
+const hashOf = (b) => { let h = 0; for (const ch of String((b && (b.id || b.name)) || '')) h = (h * 31 + ch.charCodeAt(0)) | 0; return Math.abs(h); };
 function battleTrack(b, Bx) {
   if (Bx.foes.some((f) => f.id === 'dreid' || f.id === 'vile')) return LASTSTAND;
   if (b.boss) return BOSS;
-  if (Bx.goal || Bx.heist || b.type === 'heist' || b.type === 'forgery') return HEIST;
+  if (Bx.goal || b.type === 'forgery') return FORGERY_LIST();
+  if (Bx.heist || b.type === 'heist') return HEIST_LIST();
   if (C.CHAPTERS.indexOf(battleChapter(b)) >= 5) return LATEWAR;
-  let h = 0; for (const ch of String(b.id || b.name || '')) h = (h * 31 + ch.charCodeAt(0)) | 0;
-  return (h & 1) ? BATTLE2 : BATTLE;
+  return (hashOf(b) & 1) ? BATTLE2 : BATTLE;
 }
 const THEME = { erwin: 'music/erwin.mp3', gideon: 'music/gideon.mp3', pike: 'music/pike.mp3', fox: 'music/fox.mp3', simonus: 'music/simonus.mp3', alance: 'music/alance.mp3', eryss: 'music/eryss.mp3' };
 const $ = (id) => document.getElementById(id);
@@ -972,7 +976,7 @@ async function settleBoard(at) {
     chain++;
     if (st.extra) extra = true;
     // For the book of deeds: the longest chain and any five in a line, on the company's own moves.
-    if (B.turn === 'hero') { B.maxChain = Math.max(B.maxChain || 0, chain); if (st.groups && st.groups.some((g) => g.longest >= 5)) B.fives = (B.fives || 0) + 1; }
+    if (B.turn === 'hero') { B.maxChain = Math.max(B.maxChain || 0, chain); if (st.groups && st.groups.some((g) => g.power >= 5)) B.fives = (B.fives || 0) + 1; }
     const res = Bt.applyStep(B, st);
     if (res.half && !wasChoked && chain === 1) banner('The Wither chokes the board: half mana', 'small');
     await animStep(st, res, chain);
@@ -1440,7 +1444,7 @@ function start(b, seed = null) {
   const bch = battleChapter(b); tray = TRAYS[bch.id] || TRAYS.c1;
   document.body.style.setProperty('--battlebg', bch.id === 'c1' ? 'url(art/bg-c1.webp)' : `url(${bch.map})`);
   buildCards(); setTurn(); layout();
-  music(battleTrack(b, B));
+  { const tr = battleTrack(b, B); music(tr, hashOf(b) + (S.wins || 0)); }
   busy = true;
   const jobs = [];
   B.board.grid.forEach((row, r) => row.forEach((g, c) => {
@@ -1467,6 +1471,19 @@ function rewardTip(g) {
 }
 // The victory screen's rewards: a formatted card floats over the screen beside the reward, so nothing
 // on the screen moves whatever its length (Eric, 27 Dec).
+// A formatted card that floats beside a control: on hover, and on demand with showTip.
+let tipPop = null;
+function showTip(x, html) {
+  if (!tipPop || !tipPop.isConnected) { tipPop = document.createElement('div'); tipPop.className = 'rwpop'; document.body.appendChild(tipPop); }
+  tipPop.innerHTML = html; tipPop.hidden = false;
+  const r = x.getBoundingClientRect(), pw = tipPop.offsetWidth, ph = tipPop.offsetHeight;
+  const left = Math.max(8, Math.min(innerWidth - pw - 8, r.left + r.width / 2 - pw / 2)), above = r.top - ph - 12 > 8;
+  tipPop.style.left = left + 'px'; tipPop.style.top = (above ? r.top - ph - 10 : r.bottom + 10) + 'px';
+  tipPop.style.setProperty('--ax', `${Math.round(r.left + r.width / 2 - left)}px`); tipPop.classList.toggle('below', !above);
+  clearTimeout(showTip.t); showTip.t = setTimeout(hideTip, 4500);
+}
+function hideTip() { if (tipPop) tipPop.hidden = true; }
+function floatTip(x, html) { x.addEventListener('mouseenter', () => showTip(x, typeof html === 'function' ? html() : html)); x.addEventListener('mouseleave', hideTip); }
 function wireRewards() {
   const pop = document.createElement('div'); pop.className = 'rwpop'; pop.hidden = true; overlay.appendChild(pop);
   let on = null;
@@ -1635,10 +1652,10 @@ function vaultPlay(b, back) {
   const V = VT.newVault({ seed: (Date.now() % 1e9) | 0, turns: b.turns });
   VS = { V, b, back, busy: false, lf: false, els: new Map(), cell: 0, sel: null };
   document.body.dataset.screen = 'vault';
-  music(THEME.fox || CALM);
+  music(HEIST_LIST(), V.opened || camp().vaults || 0);
   dialog(`
     <div class="vhead"><div class="vturns"><span>Turns</span><b id="vleft">${V.left}</b></div><div class="vworth"><span>Worth</span><b id="vworth">0</b><img src="${gemIcon(6)}" alt=""></div>
-      <div class="vmeter"><span class="vbar"><i id="vbar"></i></span><button id="vlf" class="ghost small" disabled><img src="art/ab-lightfingers.webp" alt="">Light Fingers</button></div></div>
+      <div class="vmeter"><span class="vbar"><i id="vbar"></i></span><button id="vlf" class="ghost small dim" aria-describedby="vlftip"><img src="art/ab-lightfingers.webp" alt="">Light Fingers</button></div></div>
     <div class="vboard" id="vboard"></div>
     <p class="vhint" id="vhint">Swap two pieces side by side to line up three of a kind.</p>`, 'vaultdlg');
   const bd = $('vboard');
@@ -1650,7 +1667,10 @@ function vaultPlay(b, back) {
   vHud();
   bd.addEventListener('pointerdown', vDown);
   bd.addEventListener('pointerup', vUp);
-  on('vlf', () => { if (VS.V.meter < VT.METER) return; VS.lf = !VS.lf; $('vlf').classList.toggle('on', VS.lf); $('vhint').textContent = VS.lf ? 'Tap a piece: The Fox lifts it up a kind (not a chest or the hoard).' : 'Swap two pieces side by side to line up three of a kind.'; sfx.pick(); });
+  // Light Fingers explains itself: point at it, or tap it before the meter is full (Eric, 27 Dec).
+  const lfTip = () => `<b class="rpt"><img src="art/ab-lightfingers.webp" alt="">Light Fingers</b><span>The Fox\u2019s knack. Every merge fills the purple meter.</span><span>When it\u2019s full, tap Light Fingers, then a piece: The Fox lifts it up one kind, a copper to silver, a jewel to a goblet. Not a chest or the hoard.</span><span class="rpm">The meter: ${Math.min(VS.V.meter, VT.METER)} of ${VT.METER}.${VS.V.meter >= VT.METER ? ' Ready now.' : ''}</span>`;
+  floatTip($('vlf'), lfTip);
+  on('vlf', () => { if (VS.V.meter < VT.METER) { showTip($('vlf'), lfTip()); sfx.pick(); return; } VS.lf = !VS.lf; $('vlf').classList.toggle('on', VS.lf); $('vhint').textContent = VS.lf ? 'Tap a piece: The Fox lifts it up a kind (not a chest or the hoard).' : 'Swap two pieces side by side to line up three of a kind.'; sfx.pick(); });
 }
 function vTile(p, r, c, fromRow = null) {
   const el = document.createElement('div');
@@ -1668,7 +1688,7 @@ function vHud() {
   const V = VS.V, t = VT.tally(V);
   $('vleft').textContent = V.left; $('vworth').textContent = t.crowns;
   $('vbar').style.width = `${(100 * V.meter) / VT.METER}%`;
-  $('vlf').disabled = V.meter < VT.METER || V.over; $('vlf').classList.toggle('full', V.meter >= VT.METER);
+  $('vlf').disabled = !!V.over; $('vlf').classList.toggle('dim', V.meter < VT.METER); $('vlf').classList.toggle('full', V.meter >= VT.METER);
   $('vleft').parentNode.classList.toggle('low', V.left <= 3);
 }
 const vCellAt = (e) => { const r = $('vboard').getBoundingClientRect(); const c = Math.floor((e.clientX - r.left) / VS.cell), rr = Math.floor((e.clientY - r.top) / VS.cell); return rr >= 0 && rr < VT.SIZE && c >= 0 && c < VT.SIZE ? [rr, c] : null; };
@@ -1783,12 +1803,20 @@ async function vaultTally() {
   for (let i = 0; i < 6; i++) setTimeout(() => sfx.coin(), i * 70);
   await new Promise((r) => setTimeout(r, 700));
   const key = got.find((g) => g.kind === 'key');
+  // The win after the vault (Eric, 27 Dec: "didn't look good"): the best piece in its laurel, the Crowns large,
+  // what was counted by kind, three facts, and any other find as a reward chip.
+  const crowns = (got.find((g) => g.kind === 'crowns') || { n: t.crowns }).n;
+  const others = got.filter((g) => g.kind !== 'crowns');
+  const kinds = t.counts.map((n, tier) => [tier, n]).filter(([, n]) => n > 0).reverse();
   dialog(`
-    <img class="laurel" src="art/rw-laurel.webp" alt=""><img class="vdoor" src="art/vt-hoard.webp" alt=""><div class="h big">The vault, counted</div>
-    <p>${key ? 'And under the last chest, wrapped in oilcloth: another key. The Fox pockets it without a word.' : 'The Fox locks the vault behind the company, out of habit.'}</p>
-    <div class="facts"><span>Treasure <b>${t.points}</b></span><span>Best <b>${VT.TIERS[V.best].name}</b></span><span>Turns earned <b>${V.gained}</b></span></div>
-    <div class="rewards"><img class="chest" src="art/rw-chest.webp" alt="">${got.map(rewardLine).join('')}</div><p class="rwtip">Tap a reward, or point at it, to see what it does.</p>
-    <div class="row pinned">${btn('von', 'Go on', 'primary gold')}</div>`, 'end won');
+    <div class="vehead"><img class="velaurel" src="art/rw-laurel.webp" alt=""><img class="vebest" src="${vArt(V.best)}" alt=""></div>
+    <div class="h big">The vault, counted</div>
+    <p class="vesay">${key ? 'And under the last chest, wrapped in oilcloth: another key. The Fox pockets it without a word.' : 'The Fox locks the vault behind the company, out of habit.'}</p>
+    <div class="vecrowns"><img src="art/ic-crowns.webp" alt=""><b>+${crowns}</b><span>Crowns</span></div>
+    <div class="vekinds">${kinds.map(([tier, n]) => `<span title="${VT.TIERS[tier].name}: ${VT.TIERS[tier].value} each"><img src="${vArt(tier)}" alt="${VT.TIERS[tier].name}"><b>\u00d7${n}</b></span>`).join('')}</div>
+    <div class="vefacts"><span><i>Treasure</i><b>${t.points}</b></span><span><i>Best piece</i><b>${VT.TIERS[V.best].name}</b></span><span><i>Turns earned</i><b>${V.gained}</b></span></div>
+    ${others.length ? `<div class="rewards">${others.map(rewardLine).join('')}</div><p class="rwtip">Tap a reward, or point at it, to see what it does.</p>` : ''}
+    <div class="row pinned">${btn('von', 'Go on', 'primary gold')}</div>`, 'end won vaultend');
   wireRewards();
   const back = VS.back; VS = null;
   on('von', back);
@@ -2258,7 +2286,9 @@ on('pausebtn', pause);
 on('slower', () => stepSpeed(-1));
 on('faster', () => stepSpeed(1));
 setSpeedLabel();
-document.addEventListener('visibilitychange', () => { if (document.hidden && B && !B.over && !paused) pause(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { Save.save(S); if (B && !B.over && !paused) pause(); } });
+// Progress is kept the moment the game is put away or closed, as well as at every win (Eric, 27 Dec).
+addEventListener('pagehide', () => Save.save(S));
 document.addEventListener('pointerdown', (e) => { if ((abilFor || foeFor) && !e.target.closest('#abil') && !e.target.closest('.hcard') && !e.target.closest('.fcard')) closeAbilities(); });
 
 // Updates: the new version downloads in the background with its progress shown at the top; once it's all here the

@@ -80,13 +80,18 @@ export const sfx = {
 
 // ---------- music ----------
 let track = null, trackSrc = '', paused = false, stingEl = null;
-export function music(src) {
-  if (src === trackSrc && track) return;
+// A list of tracks plays them in turn, each once, round and round (Eric, 27 Dec: heists and forgeries).
+let list = null, listAt = 0;
+export function music(src, start = 0) {
+  const key = Array.isArray(src) ? src.join('|') : src;
+  if (key === trackSrc && track) return;
   if (track) { track.pause(); track = null; }
-  trackSrc = src;
-  if (!src) return;
+  trackSrc = key;
+  if (!src) { list = null; return; }
+  if (Array.isArray(src)) { list = src; listAt = ((start % src.length) + src.length) % src.length; src = list[listAt]; } else list = null;
   track = new Audio(src);
-  track.loop = true;
+  track.loop = !list;
+  if (list) { const mine = trackSrc; track.addEventListener('ended', function next() { if (trackSrc !== mine || !list) return; listAt = (listAt + 1) % list.length; const t = new Audio(list[listAt]); t.volume = musicOn ? MUSIC_LEVEL : 0; t.addEventListener('ended', next); track = t; if (!paused) t.play().catch(() => {}); }); }
   track.volume = musicOn ? MUSIC_LEVEL : 0;
   // A sting still sounding finishes first; the new track comes in after it.
   if (stingEl && !stingEl.ended && !stingEl.paused) { const t = track; stingEl.addEventListener('ended', () => { if (track === t && !paused) t.play().catch(() => {}); }, { once: true }); return; }

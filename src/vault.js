@@ -65,7 +65,7 @@ export function findGroups(grid) {
     for (const g of hit) { for (const k of g) merged.add(k); groups.splice(groups.indexOf(g), 1); }
     groups.push(merged);
   }
-  return groups.map((g) => { const cells = [...g].map((k) => [Math.floor(k / SIZE), k % SIZE]); return { t: grid[cells[0][0]][cells[0][1]].t, cells, longest: longestLine(cells) }; });
+  return groups.map((g) => { const cells = [...g].map((k) => [Math.floor(k / SIZE), k % SIZE]); const longest = longestLine(cells), bent = longest < cells.length; return { t: grid[cells[0][0]][cells[0][1]].t, cells, longest, bent, power: bent && cells.length >= 5 ? Math.max(longest, 5) : longest }; });
 }
 function longestLine(cells) {
   const s = new Set(cells.map(([r, c]) => r * SIZE + c)); let best = 0;
@@ -104,12 +104,12 @@ function resolveOnce(V, origin) {
     const inG = origin && g.cells.find(([r, c]) => r === origin[0] && c === origin[1]);
     const mid = inG || g.cells.slice().sort((a, b) => b[0] - a[0] || a[1] - b[1])[Math.floor(g.cells.length / 2)];
     const out = { t: g.t, n: g.cells.length, cells: g.cells, at: mid, turns: 0 };
-    if (g.longest >= 4) out.turns += 1; // a match of four or five: one more turn (one a move at most, below)
+    if (g.power >= 4) out.turns += 1; // a match of four or five: one more turn (one a move at most, below)
     if (g.t === HOURGLASS) { out.turns += 2; for (const [r, c] of g.cells) gone.add(r * SIZE + c); }
     else if (g.t === MAX) { out.cashed = TIERS[MAX].value * g.cells.length; V.bonus += out.cashed; for (const [r, c] of g.cells) gone.add(r * SIZE + c); }
     else {
       // Three make one of the next kind; a line of five or more skips a kind.
-      const nt = Math.min(MAX, g.t + 1 + (g.longest >= 5 ? 1 : 0));
+      const nt = Math.min(MAX, g.t + 1 + (g.power >= 5 ? 1 : 0));
       const keep = V.grid[mid[0]][mid[1]];
       keep.t = nt; out.newT = nt; out.id = keep.id;
       for (const [r, c] of g.cells) if (r !== mid[0] || c !== mid[1]) gone.add(r * SIZE + c);
