@@ -1,4 +1,4 @@
-// Sound for The Company of the Oak: short effects made in the browser (no files), and Eric's music.
+// Sound for The Company of the Oak: Eric's sound effects and music, with made-in-the-browser sounds as a fallback.
 // Music always sits lower than the effects (Eric's rule from Defend the Realm) and pauses only when
 // the player presses pause.
 let ac = null, out = null, fxOn = true, musicOn = true;
@@ -15,9 +15,10 @@ export function unlock() {
     out.connect(comp); comp.connect(ac.destination);
   }
   if (ac.state === 'suspended') ac.resume();
+  loadAll();
   if (track && track.paused && !paused && musicOn) track.play().catch(() => {});
 }
-export function setFx(on) { fxOn = on; }
+export function setFx(on) { fxOn = on; if (amb) amb.g.gain.setTargetAtTime(on ? 0.45 : 0, ac.currentTime, 0.2); }
 export function setMusicOn(on) { musicOn = on; if (track) { track.volume = on ? MUSIC_LEVEL : 0; if (on && !paused) track.play().catch(() => {}); } }
 
 function tone(freq, dur, { type = 'sine', vol = 0.3, at = 0, slide = 0, attack = 0.005 } = {}) {
@@ -44,7 +45,7 @@ function noise(dur, { vol = 0.2, at = 0, freq = 1200, q = 0.8, type = 'bandpass'
   src.connect(f); f.connect(g); g.connect(out); src.start(t);
 }
 
-export const sfx = {
+const synth = {
   pick() { tone(660, 0.06, { type: 'triangle', vol: 0.12 }); },
   swap() { noise(0.14, { vol: 0.18, freq: 900, slide: 2.2 }); tone(330, 0.08, { type: 'triangle', vol: 0.06 }); },
   nope() { tone(150, 0.12, { type: 'square', vol: 0.06 }); tone(120, 0.14, { type: 'square', vol: 0.05, at: 0.08 }); },
@@ -77,6 +78,112 @@ export const sfx = {
   lost() { [392, 330, 262].forEach((f, i) => tone(f, 0.6, { type: 'sine', vol: 0.14, at: i * 0.22 })); },
   shuffle() { for (let i = 0; i < 6; i++) noise(0.06, { vol: 0.1, freq: 1500, at: i * 0.05 }); },
 };
+// Real sound effects (Eric, 27 Dec: 190 sounds he made, kept in the art kit's export/sfx). Each is fetched and
+// decoded once the player first touches the game; until a sound is ready, the old made-in-the-browser one plays.
+const SAMPLES = ['ui/tap', 'ui/denied', 'ui/success', 'ui/tab', 'ui/page-turn', 'ui/notify', 'ui/tick', 'coins/coin', 'coins/coins', 'coins/coin-pour', 'coins/buy',
+  'keys/key-jingle', 'keys/key-turn', 'keys/chest-open',
+  'gems/swap', 'gems/swap-back', 'gems/match-1', 'gems/match-2', 'gems/match-3', 'gems/match-4', 'gems/match-5', 'gems/land', 'gems/fly', 'gems/spark', 'gems/spark-burst',
+  'gems/extra-turn', 'gems/shuffle', 'gems/ready', 'gems/target', 'gems/wither', 'gems/stone-crack',
+  'vault/merge', 'vault/merge-big', 'vault/hoard', 'vault/hourglass', 'vault/light-fingers', 'vault/time-low', 'vault/key-found',
+  'combat/swing', 'combat/hit', 'combat/hit-heavy', 'combat/hit-metal', 'combat/hit-shield', 'combat/cleave', 'combat/slam', 'combat/crit', 'combat/guard', 'combat/hurt', 'combat/fall',
+  'combat/defeat-foe', 'combat/bow-shot', 'combat/arrow-hit', 'combat/volley',
+  'magic/ember', 'magic/heal', 'magic/ward', 'magic/song', 'magic/starfall', 'magic/stars-read', 'magic/smoke', 'magic/forged-orders', 'magic/white-sun', 'magic/dark-cloak', 'magic/learn',
+  'build/anvil', 'build/forge',
+  'foes/auger', 'foes/auger-cry', 'foes/golem-step', 'foes/golem-break', 'foes/hound', 'foes/ironclad', 'foes/seer', 'foes/giant-step', 'foes/boss', 'foes/boss-down',
+  'stings/level-up', 'stings/rare', 'stings/unique', 'stings/secret', 'stings/joins', 'stings/deed', 'stings/quest-done',
+  'world/camp', 'world/vault'];
+export const SFX_FILES = SAMPLES.map((n) => `sfx/${n}.mp3`);
+const bufs = new Map(); let loading = false;
+function loadAll() {
+  if (loading || !ac) return; loading = true;
+  // The loops and the most used first, a few at a time, so the first taps already sound right.
+  const order = [...SAMPLES].sort((a, b) => (/^(ui|gems)\//.test(b) ? 1 : 0) - (/^(ui|gems)\//.test(a) ? 1 : 0));
+  let i = 0;
+  const next = () => { const n = order[i++]; if (!n) return; fetch(`sfx/${n}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : null)).then((ab) => ab && new Promise((ok) => ac.decodeAudioData(ab, ok, () => ok(null)))).then((b) => { if (b) bufs.set(n, b); }).catch(() => {}).then(next); };
+  for (let k = 0; k < 4; k++) next();
+}
+// Plays a sound by its kit name; false if it isn't ready, so the caller can fall back.
+const last = new Map();
+function snd(name, { vol = 1, rate = 1, at = 0, gap = 0.03 } = {}) {
+  if (!ac || !fxOn) return true;
+  const b = bufs.get(name); if (!b) return false;
+  const now = ac.currentTime;
+  if (now - (last.get(name) || -9) < gap) return true; // the same sound twice in a breath is just louder, not richer
+  last.set(name, now);
+  const src = ac.createBufferSource(); src.buffer = b; src.playbackRate.value = rate;
+  const g = ac.createGain(); g.gain.value = vol;
+  src.connect(g); g.connect(out); src.start(now + at);
+  return true;
+}
+export function play(name, opts) { snd(name, opts); }
+// A background loop under the music: the camp's fire, the vault's dark (Eric's camp and vault sounds).
+let amb = null, ambName = null;
+export function ambience(name) {
+  if (name === ambName && amb) return;
+  if (amb) { const a = amb; a.g.gain.setTargetAtTime(0, ac.currentTime, 0.4); setTimeout(() => { try { a.src.stop(); } catch {} }, 2000); amb = null; }
+  ambName = name;
+  if (!name || !ac) return;
+  const b = bufs.get(name);
+  if (!b) { setTimeout(() => { if (ambName === name && !amb) { ambName = null; ambience(name); } }, 1500); return; }
+  const src = ac.createBufferSource(); src.buffer = b; src.loop = true;
+  const g = ac.createGain(); g.gain.value = 0; g.gain.setTargetAtTime(fxOn ? 0.45 : 0, ac.currentTime, 0.6);
+  src.connect(g); g.connect(out); src.start(); amb = { src, g };
+}
+// What each hero's ability sounds like.
+const ABILITY = { emberstrike: 'magic/ember', longbow: 'combat/bow-shot', cover: 'combat/guard', holdline: 'combat/guard', orders: 'magic/forged-orders', fineprint: 'ui/page-turn',
+  fingers: 'vault/light-fingers', lock: 'keys/key-turn', song: 'magic/song', tune: 'magic/heal', stars: 'magic/stars-read', ward: 'magic/ward', hammerfall: 'combat/slam',
+  volley: 'combat/volley', coin: 'coins/coins', smoke: 'magic/smoke', verse: 'magic/learn', starfall: 'magic/starfall', mend: 'magic/heal' };
+// What each kind of foe sounds like when it acts.
+const FOE = [[/auger/, 'foes/auger'], [/golem|oldstone/, 'foes/golem-step'], [/hound|garrison/, 'foes/hound'], [/ironclad|guard|breck|captain|andanna/, 'foes/ironclad'],
+  [/seer/, 'foes/seer'], [/dreid/, 'magic/dark-cloak'], [/vile/, 'foes/giant-step']];
+export const sfx = {
+  pick() { snd('ui/tap', { vol: 0.7 }) || synth.pick(); },
+  tab() { snd('ui/tab', { vol: 0.8 }) || synth.pick(); },
+  swap() { snd('gems/swap') || synth.swap(); },
+  swapBack() { snd('gems/swap-back') || synth.nope(); },
+  nope() { snd('ui/denied', { vol: 0.8 }) || synth.nope(); },
+  match(chain = 1, kind = 0) { snd(`gems/match-${Math.max(1, Math.min(5, chain))}`, { rate: [1, 1.03, 1.06, 1.09, 0.97, 1, 1.12][kind] || 1, vol: 0.9 }) || synth.match(chain, kind); },
+  land() { snd('gems/land', { vol: 0.6, gap: 0.08 }) || synth.land(); },
+  fly() { snd('gems/fly', { vol: 0.5, gap: 0.15 }); },
+  hit(heavy = false) { snd(heavy ? 'combat/hit-heavy' : 'combat/hit') || synth.hit(heavy); },
+  hurt(heavy = false) { snd(heavy ? 'combat/hit-heavy' : 'combat/hurt') || synth.hit(heavy); },
+  spark() { snd('gems/spark') || synth.spark(); },
+  blast() { snd('gems/spark-burst') || synth.blast(); },
+  coin() { snd('coins/coin', { gap: 0.06 }) || synth.coin(); },
+  coins() { snd('coins/coins') || synth.coin(); },
+  extra() { snd('gems/extra-turn') || synth.extra(); },
+  ember() { snd('magic/ember') || synth.ember(); },
+  forge() { snd('build/forge') || synth.ember(); },
+  wear() { snd('ui/success', { vol: 0.8 }) || synth.ember(); },
+  fanfare() { snd('stings/level-up') || synth.fanfare(); },
+  won() { snd('coins/coin-pour') || synth.won(); },
+  lost() { synth.lost(); },
+  shuffle() { snd('gems/shuffle') || synth.shuffle(); },
+  wither() { snd('gems/wither', { vol: 0.9, gap: 0.2 }) || synth.blast(); },
+  crack() { snd('gems/stone-crack') || synth.spark(); },
+  ready() { snd('gems/ready', { vol: 0.6, gap: 0.5 }); },
+  target() { snd('gems/target', { vol: 0.8 }); },
+  ability(id) { snd(ABILITY[id] || 'gems/spark') || (id === 'emberstrike' ? synth.ember() : synth.spark()); },
+  foe(id) { const m = FOE.find(([re]) => re.test(id)); if (m) snd(m[1], { vol: 0.85, gap: 0.3 }); },
+  beaten(boss) { snd(boss ? 'foes/boss-down' : 'combat/defeat-foe') || synth.spark(); },
+  fall() { snd('combat/fall') || synth.lost(); },
+  freed() { snd('magic/heal') || synth.spark(); },
+  boss() { snd('foes/boss'); },
+  key() { snd('keys/key-jingle') || synth.coin(); },
+  joins() { snd('stings/joins'); },
+  deed() { snd('stings/deed'); },
+  rare(big) { snd(big ? 'stings/unique' : 'stings/rare'); },
+  merge(big) { snd(big ? 'vault/merge-big' : 'vault/merge', { gap: 0.08 }) || synth.coin(); },
+  hoard() { snd('vault/hoard') || synth.won(); },
+  hourglass() { snd('vault/hourglass') || synth.extra(); },
+  lift() { snd('vault/light-fingers') || synth.spark(); },
+  keyFound() { snd('vault/key-found') || synth.extra(); },
+  timeLow() { snd('vault/time-low', { vol: 0.8 }); },
+  unlockVault() { snd('keys/key-turn') || synth.coin(); },
+  chest() { snd('keys/chest-open') || synth.coin(); },
+  tick() { snd('ui/tick', { vol: 0.5, gap: 0.04 }); },
+};
+
 
 // ---------- music ----------
 let track = null, trackSrc = '', paused = false, stingEl = null;
@@ -106,7 +213,7 @@ export function sting(src) {
   stingEl = new Audio(src); stingEl.volume = Math.min(1, MUSIC_LEVEL * 1.6);
   stingEl.play().catch(() => {});
 }
-export function pauseMusic(p) { paused = p; if (track) { if (p) track.pause(); else if (musicOn) track.play().catch(() => {}); } }
+export function pauseMusic(p) { paused = p; if (amb && ac) amb.g.gain.setTargetAtTime(p || !fxOn ? 0 : 0.45, ac.currentTime, 0.2); if (track) { if (p) track.pause(); else if (musicOn) track.play().catch(() => {}); } }
 
 // ---------- voices ----------
 // One spoken line at a time, above the music; the music dips while someone speaks (Eric's rule).
@@ -129,3 +236,6 @@ export function speak(key) {
   v.play().then(() => { if (voice === v && track && musicOn) track.volume = DUCK; }).catch(done);
 }
 export function hush() { if (voice) { voice.pause(); voice = null; unduck(); } }
+
+// Out of sight, nothing plays (the camp fire and vault loops included).
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (!ac) return; if (document.hidden) ac.suspend().catch(() => {}); else ac.resume().catch(() => {}); });

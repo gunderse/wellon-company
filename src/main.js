@@ -1,7 +1,7 @@
 // The Company of the Oak, milestone 1: the board on screen. Drawing, input, animation and screens.
 import * as Bd from './board.js';
 import * as Bt from './battle.js';
-import { sfx, unlock, music, sting, pauseMusic, setFx, setMusicOn, setVoiceOn, speak, hush } from './sfx.js';
+import { sfx, unlock, music, sting, pauseMusic, setFx, setMusicOn, setVoiceOn, speak, hush, ambience } from './sfx.js';
 import * as Save from './save.js';
 import * as C from './campaign.js';
 import * as VT from './vault.js';
@@ -496,9 +496,10 @@ function refresh() {
     el.dataset.prev = picking && picking.foe && f.life > 0 ? previewOn(f) : '';
     el.classList.toggle('freed', !!f.freed);
     if (f.drivenOff && f.life <= 0 && !el.dataset.off) { el.dataset.off = '1'; popText(el, 'Driven off!', 'freed'); }
-    if (f.freed && !el.dataset.fr) { el.dataset.fr = '1'; popText(el, 'Freed!', 'freed'); bloom('fx-ward', el, { size: 1.5, ms: 900, rise: 16 }); sfx.spark(); }
+    if (f.freed && !el.dataset.fr) { el.dataset.fr = '1'; popText(el, 'Freed!', 'freed'); bloom('fx-ward', el, { size: 1.5, ms: 900, rise: 16 }); sfx.freed(); }
     el.querySelector('.mi').textContent = MOVE_ICON[f.move.id] || '!';
     el.classList.toggle('soon', f.life > 0 && f.left <= 1);
+    if (f.life <= 0 && !f.freed && !el.dataset.gone) { el.dataset.gone = '1'; sfx.beaten(!!f.boss); }
     el.classList.toggle('down', f.life <= 0);
     // A beaten foe's card says so plainly, so it can't be taken for one that is only waiting (Eric, 26 Dec).
     el.querySelector('.fallen').textContent = f.freed ? 'Freed' : f.drivenOff ? 'Driven off' : 'Beaten';
@@ -778,12 +779,12 @@ async function abilityFx(h, a, fx) {
     case 'tune': bloom('fx-heal', me, { size: 1.5, ms: 800, rise: 20 }); break;
     case 'stars': bloom('fx-sparks', me, { size: 1.4, ms: 700, rise: 16 }); for (let c = 0; c < SIZE; c++) previewPop[c] = 0.4; break;
     case 'ward': for (const x of B.heroes) if (x.life > 0) bloom('fx-wardring', heroEl(x.id), { size: 1.7, ms: 900 }); break;
-    case 'hammerfall': sfx.hit(true); for (const x of fx.hits) { const el = foeEl(x.foe); bloom('fx-fireburst', el, { size: 1.5, ms: 650 }); shake(el); } await wait(300); break;
+    case 'hammerfall': for (const x of fx.hits) { const el = foeEl(x.foe); bloom('fx-fireburst', el, { size: 1.5, ms: 650 }); shake(el); } await wait(300); break;
     case 'volley': for (const x of fx.hits) { await fly('fx-arrow', me, foeEl(x.foe), { size: 60, ms: 220, arc: 30 }); bloom('fx-sparks', foeEl(x.foe), { size: 1, ms: 350 }); } break;
-    case 'coin': bloom('fx-loot', me, { size: 1.3, ms: 700, rise: 20 }); sfx.coin(); break;
+    case 'coin': bloom('fx-loot', me, { size: 1.3, ms: 700, rise: 20 }); break;
     case 'smoke': for (const f of B.foes) if (f.life > 0) bloom('fx-puff', foeEl(f.key), { size: 1.6, ms: 900, rise: 10 }); break;
     case 'verse': bloom('fx-sparks', me, { size: 1.5, ms: 700, rise: 16 }); for (const x of fx.mana || []) fly('fx-sparks', me, heroEl(x.hero), { size: 40, ms: 380, spin: true }); await wait(380); break;
-    case 'starfall': await fly('fx-wardring', me, at, { size: 70, ms: 420, arc: 140, spin: true }); bloom('fx-burst', at, { size: 1.8, ms: 700 }); sfx.blast(); break;
+    case 'starfall': await fly('fx-wardring', me, at, { size: 70, ms: 420, arc: 140, spin: true }); bloom('fx-burst', at, { size: 1.8, ms: 700 }); sfx.hit(true); break;
   }
 }
 // A foe's shown move landing.
@@ -812,6 +813,7 @@ function landPulse(el, delay) { if (!el) return; setTimeout(() => { el.classList
 // A gem's picture flies from its square on the board to a card.
 function gemFly(r, c, k, toEl, delay = 0) {
   if (!toEl || !canvas) return;
+  setTimeout(() => sfx.fly(), delay);
   const cr = canvas.getBoundingClientRect(), tr = (toEl.querySelector('.ring') || toEl).getBoundingClientRect();
   const size = Math.max(28, cell * 0.85);
   const x0 = cr.left + cellX(c) + cell / 2 - size / 2, y0 = cr.top + cellY(r) + cell / 2 - size / 2;
@@ -862,8 +864,8 @@ function showHits(hits) {
     const el = h.foe ? foeEl(h.foe) : heroEl(h.hero);
     if (h.warded) { sfx.nope(); popText(el, 'Turned aside', 'slow'); continue; }
     if (h.veiled) { sfx.nope(); popText(el, 'The cloak turns it', 'slow'); bloom('fx-ward', el, { size: 1.2, ms: 600, rise: 8 }); continue; }
-    if (h.hero) { const H = B.heroes.find((x) => x.id === h.hero); if (H && H.life <= 0 && !H.saidDown) { H.saidDown = true; bark(H.id, 'down', true); } }
-    sfx.hit(h.heavy);
+    if (h.hero) { const H = B.heroes.find((x) => x.id === h.hero); if (H && H.life <= 0 && !H.saidDown) { H.saidDown = true; bark(H.id, 'down', true); setTimeout(() => sfx.fall(), 250); } }
+    if (h.hero) sfx.hurt(h.heavy); else sfx.hit(h.heavy);
     popText(el, (h.heavy ? 'Heavy blow! ' : '') + '\u2212' + h.harm, h.heavy ? 'heavy' : '');
     shake(el);
     if (h.hero && navigator.vibrate) navigator.vibrate(25);
@@ -988,7 +990,7 @@ async function animStep(st, res, chain) {
   await wait(240);
   if (res.hits.length) await bladeFx(res.hits, B.turn === 'foe');
   if (res.torn) { const el = foeEl(res.torn); popText(el, 'Cloak torn!', 'heavy'); bloom('fx-sparks', el, { size: 1.6, ms: 800, rise: 10 }); sfx.spark(); }
-  if (res.cracked) { const el = foeEl(res.cracked.foe); popText(el, `Cracked! Armor ${res.cracked.armor}`, 'heavy'); bloom('fx-chips', el, { size: 1.4, ms: 700, rise: 10 }); sfx.hit(true); }
+  if (res.cracked) { sfx.crack(); const el = foeEl(res.cracked.foe); popText(el, `Cracked! Armor ${res.cracked.armor}`, 'heavy'); bloom('fx-chips', el, { size: 1.4, ms: 700, rise: 10 }); sfx.hit(true); }
   showHits(res.hits);
   refresh();
   await fall(st.falls, st.spawns);
@@ -1031,7 +1033,7 @@ async function playerMove(a, b2) {
   selected = null; closeAbilities();
   const g = B.board.grid;
   if (g[a[0]][a[1]].t === WITHER || g[b2[0]][b2[1]].t === WITHER) return nudge(a, b2);
-  if (!Bd.swapMatches(g, a, b2)) { busy = true; await animSwap(a, b2, true); busy = false; return; }
+  if (!Bd.swapMatches(g, a, b2)) { busy = true; sfx.swapBack(); await animSwap(a, b2, true); busy = false; return; }
   busy = true; idle(); refresh();
   await animSwap(a, b2);
   Bd.swapCells(g, a, b2);
@@ -1057,6 +1059,7 @@ async function showFoeActs({ acts, spread, shuffled, healed = [], guestAct = nul
     el && el.classList.add('acting');
     // The foe that acts steps forward on a card of its own: what it does, then what it did (Eric, 27 Dec).
     const sp = spotlight(f, act);
+    sfx.foe(f.id);
     if (!sp) banner(`${f.short}: ${act.name}`, 'small');
     await wait(sp ? 750 : 300);
     await foeMoveFx(f, act);
@@ -1070,7 +1073,7 @@ async function showFoeActs({ acts, spread, shuffled, healed = [], guestAct = nul
     if (act.armored) popText(foeEl(act.foe), `Armor +${act.armored}`, 'slow');
     if (act.called) { buildCards(); refresh(); layout(); const ne = foeEl(act.called); if (ne) { ne.animate([{ transform: 'translateY(-30px) scale(0.6)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 420 / speed, easing: 'ease-out' }); popText(ne, 'Called to the line', 'soon'); } }
     for (const c of act.laid) { flashes.push({ r: c.r, c: c.c, col: '#b9b4aa', t0: now }); burst(c.r, c.c, WITHER, 6); const v = visOf(c.id, c.r, c.c); v.s = 0.4; tween(v, { s: 1 }, 300, ease.back); }
-    if (act.laid.length) sfx.blast();
+    if (act.laid.length) sfx.wither();
     refresh();
     await wait(sp ? 900 : 520);
     if (sp) await spotOff();
@@ -1078,7 +1081,7 @@ async function showFoeActs({ acts, spread, shuffled, healed = [], guestAct = nul
   }
   if (spread.length) {
     for (const c of spread) { flashes.push({ r: c.r, c: c.c, col: '#8d8880', t0: now }); const v = visOf(c.id, c.r, c.c); v.s = 0.6; tween(v, { s: 1 }, 260, ease.back); }
-    sfx.shuffle();
+    sfx.wither();
     await wait(320);
   }
   // The board was already shaken up by the rules: move each gem's picture to where it went.
@@ -1153,7 +1156,7 @@ async function useAbility(heroId, abilityId) {
   if (!Bt.canCast(B, h, a)) return;
   closeAbilities();
   if (a.target === 'gem') {
-    picking = { hero: heroId, ability: abilityId };
+    picking = { hero: heroId, ability: abilityId }; sfx.target();
     $('pick').hidden = false;
     $('picktext').innerHTML = `<img src="${a.icon}" alt=""><span><b>Tap a gem</b>Every gem of that color becomes a Blade.</span>`;
     document.body.classList.add('pickgem');
@@ -1163,7 +1166,7 @@ async function useAbility(heroId, abilityId) {
   if (a.target === 'stars') return openStars(heroId, abilityId);
   if (a.target === 'foe') {
     // Never assume the target: the player picks one (Eric, 25 Dec).
-    picking = { hero: heroId, ability: abilityId, foe: true };
+    picking = { hero: heroId, ability: abilityId, foe: true }; sfx.target();
     $('pick').hidden = false;
     $('picktext').innerHTML = `<img src="${a.icon}" alt=""><span><b>Choose a foe</b>for ${a.name}. Each card shows what it will do.</span>`;
     document.body.classList.add('pickfoe');
@@ -1196,7 +1199,7 @@ async function runCast(heroId, abilityId, arg) {
   const h = B.heroes.find((x) => x.id === heroId), a = h.abilities.find((x) => x.id === abilityId);
   banner(a.name, 'small');
   const hel = heroEl(heroId); hel && hel.classList.add('casting'); setTimeout(() => hel && hel.classList.remove('casting'), 700);
-  if (abilityId === 'emberstrike') sfx.ember(); else sfx.spark();
+  sfx.ability(abilityId);
   bark(h.id, abilityId);
   await abilityFx(h, abilityId, fx);
   showHits(fx.hits);
@@ -1273,9 +1276,11 @@ function dialog(html, cls = '') {
   closeAbilities();
   overlay.innerHTML = `<div class="dlg ${cls}">${html}</div>`;
   overlay.hidden = false;
+  // The camp's fire and the vault's dark play softly under the music while their screens are up.
+  ambience(/\bcamp\b/.test(cls) ? 'world/camp' : /vaultdlg/.test(cls) ? 'world/vault' : null);
   return overlay.firstElementChild;
 }
-function closeDialog() { overlay.hidden = true; overlay.innerHTML = ''; }
+function closeDialog() { overlay.hidden = true; overlay.innerHTML = ''; ambience(null); }
 function btn(id, text, cls = 'primary') { return `<button id="${id}" class="${cls}">${text}</button>`; }
 function on(id, fn) { const el = $(id); if (el) el.addEventListener('click', () => { unlock(); fn(); }); }
 
@@ -1466,6 +1471,7 @@ function start(b, seed = null) {
   picking = null; $('pick').hidden = true; document.body.classList.remove('pickfoe', 'pickgem');
   B = Bt.newBattle({ seed: sd, fight: b, party: C.partyFor(camp(), b), level: S.settings.level, stats: (id) => C.heroStats(id, camp()), memory: camp().memory, militia, grit: camp().grit[b.id] || 0 });
   for (const f of B.foes) C.meetFoe(camp(), f.id);
+  if (b.boss) setTimeout(() => sfx.boss(), 600);
   vis.clear(); dying = []; parts = []; beams = []; flashes = [];
   document.body.dataset.screen = 'battle';
   document.body.dataset.party = B.heroes.length;
@@ -1559,9 +1565,9 @@ function finish() {
   const first = won && !side && !c.won[b.id];
   let got = [];
   sting(won ? (b.boss ? STING.boss : STING.won) : STING.lost);
-  if (won) { sfx.won(); S.wins++; S.crowns += B.crowns; got = C.award(c, b); { const k = C.dropKey(c, b, first); if (k) { got.push(k); keyNote = c.keys >= C.KEYS_FOR_VAULT ? 'ready' : !seen('vault:key') ? 'first' : null; } } for (const g of got) if (g.kind === 'crowns') S.crowns += g.n; if (b.boss) music(HORNS); const l = Bt.front(B.heroes); if (l) setTimeout(() => bark(l.id, 'won', true), 700); }
+  if (won) { S.wins++; S.crowns += B.crowns; got = C.award(c, b); { const k = C.dropKey(c, b, first); if (k) { got.push(k); keyNote = c.keys >= C.KEYS_FOR_VAULT ? 'ready' : !seen('vault:key') ? 'first' : null; } } for (const g of got) if (g.kind === 'crowns') S.crowns += g.n; if (b.boss) music(HORNS); const l = Bt.front(B.heroes); if (l) setTimeout(() => bark(l.id, 'won', true), 700); }
   let kept = null;
-  if (!won) { sfx.lost(); S.losses++; kept = C.lose(c, b, B.crowns); S.crowns += kept.crowns; }
+  if (!won) { S.losses++; kept = C.lose(c, b, B.crowns); S.crowns += kept.crowns; }
   const asides = C.afterBattle(c, { sung: B.sung, freed: B.freed });
   const pre = Object.fromEntries(c.joined.map((id) => [id, C.heroStats(id, c)]));
   const ups = C.gainXp(c, B.heroes.map((x) => x.id), b, won);
@@ -1573,6 +1579,8 @@ function finish() {
   const deeds = C.checkDeeds(c, { won, b, chain: B.maxChain || 0, fives: B.fives || 0, standing, of: B.heroes.length, foes: B.foes.length, alarmLeft: alarms.length ? Math.min(...alarms) : 9, movesLeft: B.goal ? B.goal.left : 0 });
   for (const d of deeds) S.crowns += d.crowns;
   got.push(...deeds);
+  // A hero joining and a deed done each have their own small fanfare, after the music's.
+  if (got.some((g) => g.kind === 'hero')) setTimeout(() => sfx.joins(), 2600); else if (deeds.length) setTimeout(() => sfx.deed(), 2600);
   const newItems = got.filter((g) => g.kind === 'charm' || g.kind === 'keepsake');
   if (got.some((g) => g.kind === 'key' && g.n >= 3)) keyNote = 'gift';
   Save.save(S);
@@ -1648,7 +1656,7 @@ const KEY_ICON = 'art/ic-key.webp';
 const VAULT_ART = VT.TIERS.map((t) => `art/vt-${t.id}.webp`);
 const vArt = (t) => (t === VT.HOURGLASS ? 'art/vt-hourglass.webp' : VAULT_ART[t]);
 function keyTold(kind, then) {
-  const c = camp();
+  const c = camp(); sfx.key();
   markSeen('vault:key');
   dialog(`
     <div class="h">${kind === 'gift' ? 'The Fox\u2019s keys' : kind === 'ready' ? 'Three keys' : 'A key'}</div>
@@ -1678,7 +1686,7 @@ function vaultIntro(back) {
     <p class="learned">${b.ready ? `Keys: ${c.keys} of ${C.KEYS_FOR_VAULT}. Opening the vault spends them.` : `Keys: ${c.keys} of ${C.KEYS_FOR_VAULT}. Won battles sometimes drop one, and a chapter\u2019s boss always does the first time.`}</p>
     <div class="row pinned">${b.ready ? btn('vopen', 'Open the vault', 'primary gold') : btn('vback', 'Back', 'primary gold')}</div>`, 'intro vintro');
   on('x', back); on('vback', back);
-  on('vopen', () => { if (!C.spendVaultKeys(c)) return; Save.save(S); vaultPlay(b, back); });
+  on('vopen', () => { if (!C.spendVaultKeys(c)) return; Save.save(S); sfx.unlockVault(); vaultPlay(b, back); });
 }
 let VS = null;
 function vaultPlay(b, back) {
@@ -1751,6 +1759,7 @@ function vHud() {
   $('vbar').style.width = `${(100 * V.meter) / VT.METER}%`;
   $('vlf').disabled = !!V.over; $('vlf').classList.toggle('dim', V.meter < VT.METER); $('vlf').classList.toggle('full', V.meter >= VT.METER);
   $('vleft').parentNode.classList.toggle('low', V.left <= 3);
+  if (V.left === 3 && VS.lowSaid !== V.left) { VS.lowSaid = V.left; sfx.timeLow(); }
 }
 // Where a finger or the mouse is, from the board's size as the screen draws it. Large screens zoom the dialog,
 // and then the board's own width (in layout pixels) is smaller than it looks (Eric, 27 Dec: on a landscape
@@ -1779,7 +1788,7 @@ async function vTry(a, b) {
   sfx.swap(); vPos(ea, b[0], b[1]); vPos(eb, a[0], a[1]);
   await wait(170);
   const res = VT.move(V, a, b);
-  if (!res) { sfx.nope(); vPos(ea, a[0], a[1]); vPos(eb, b[0], b[1]); await wait(170); VS.busy = false; return; }
+  if (!res) { sfx.swapBack(); vPos(ea, a[0], a[1]); vPos(eb, b[0], b[1]); await wait(170); VS.busy = false; return; }
   await vPlay(res);
 }
 async function vLift(at) {
@@ -1788,7 +1797,7 @@ async function vLift(at) {
   if (!res) { sfx.nope(); $('vhint').textContent = 'Light Fingers lifts a coin, a purse, a jewel or a goblet.'; return; }
   VS.busy = true;
   const el = VS.els.get(p.id); vSetKind(el, res.lifted.t); el.classList.remove('grow'); void el.offsetWidth; el.classList.add('grow');
-  fly('fx-loot', $('vlf'), el, { size: 40, ms: 360, arc: 30 }); sfx.spark();
+  fly('fx-loot', $('vlf'), el, { size: 40, ms: 360, arc: 30 }); sfx.lift();
   await wait(320);
   await vPlay(res);
 }
@@ -1838,13 +1847,13 @@ async function vStep(st, chain) {
     });
     if (g.newT !== undefined) { const el = VS.els.get(g.id); setTimeout(() => { if (!el) return; vSetKind(el, g.newT); el.classList.remove('grow'); void el.offsetWidth; el.classList.add('grow'); if (g.newT >= 3) bloom('fx-gleam', el, { size: 0.9 + 0.12 * g.newT, ms: 520 }); }, 150); best = Math.max(best, g.newT); }
     const anchor = VS.els.get(g.id) || $('vboard');
-    if (g.t === VT.HOURGLASS) popText(anchor, '+2 turns', 'heal');
-    else if (g.cashed) popText(anchor, `Hoard cashed! +${Math.round(VT.crownsFor(g.cashed) * VS.k)}`, 'freed');
+    if (g.t === VT.HOURGLASS) { popText(anchor, '+2 turns', 'heal'); sfx.hourglass(); }
+    else if (g.cashed && (sfx.hoard(), true)) popText(anchor, `Hoard cashed! +${Math.round(VT.crownsFor(g.cashed) * VS.k)}`, 'freed');
     else if (g.newT >= 4) setTimeout(() => popText(VS.els.get(g.id), VT.TIERS[g.newT].name, 'freed'), 200);
-    if (g.key) setTimeout(() => { popText(VS.els.get(g.id) || anchor, g.newT === VT.MAX ? 'A key in the hoard!' : 'A key in the chest!', 'heal'); fly('fx-loot', VS.els.get(g.id) || anchor, $('vleft'), { size: 40, ms: 600, arc: 40 }); sfx.spark(); }, 650);
+    if (g.key) setTimeout(() => { popText(VS.els.get(g.id) || anchor, g.newT === VT.MAX ? 'A key in the hoard!' : 'A key in the chest!', 'heal'); fly('fx-loot', VS.els.get(g.id) || anchor, $('vleft'), { size: 40, ms: 600, arc: 40 }); sfx.keyFound(); }, 650);
   }
-  sfx.match(chain, Math.min(6, best));
-  if (best >= 3) sfx.coin();
+  sfx.merge(best >= 4);
+  if (best >= 6) sfx.rare(best >= 7);
   await wait(230);
   for (const f of st.falls) { const el = VS.els.get(f.id); if (el) vPos(el, f.to[0], f.to[1]); }
   for (const p of st.spawns) vTile(p, p.r, p.c, p.from);
@@ -1887,7 +1896,7 @@ async function vaultTally() {
   $('vtally').insertAdjacentHTML('beforeend', `<i class="vto">=</i><img src="art/ic-crowns.webp" alt=""><b id="vcr">0</b>`);
   const t0 = performance.now();
   await new Promise((res) => { const tick = (now) => { const q = Math.min(1, (now - t0) / 900); $('vcr').textContent = Math.round(t.crowns * (1 - Math.pow(1 - q, 3))); if (q < 1) requestAnimationFrame(tick); else res(); }; requestAnimationFrame(tick); });
-  for (let i = 0; i < 6; i++) setTimeout(() => sfx.coin(), i * 70);
+  sfx.coins();
   await new Promise((r) => setTimeout(r, 700));
   const key = got.find((g) => g.kind === 'key');
   // The win after the vault (Eric, 27 Dec: "didn't look good"): the best piece in its laurel, the Crowns large,
@@ -1909,7 +1918,7 @@ async function vaultTally() {
   on('von', back);
 }
 // A rising chime for the count, higher for the greater kinds.
-function tone2(tier, k) { sfx.match(1 + Math.min(6, tier), Math.min(6, Math.floor(k / 6) % 7)); }
+function tone2(tier, k) { if (tier >= 4) sfx.merge(true); else sfx.coin(); }
 function revealLevels(ups, pre, then) {
   const u = ups.shift();
   if (!u) return then();
@@ -1946,7 +1955,7 @@ function showFind(g, then) {
     <p class="note">${first ? (isCharm ? 'Charms are found on the road. Each hero can wear one; it works in every battle, and you can move it at the camp any time.' : 'Keepsakes come from the people the company helps. Each hero can carry one, and you can move it at the camp any time.') : 'Who should have it?'}</p>
     <div class="findpick">${line.map((id) => { const H = Bt.HEROES[id], now = c.gear[id][g.kind]; return `<button class="ghost findhero" data-h="${id}"><img src="${H.pic}" alt=""><b>${H.short}</b><span>${change(id) || 'no change'}</span>${now ? `<i>swaps for ${(isCharm ? C.CHARMS : C.KEEPSAKES)[now].name}</i>` : ''}</button>`; }).join('')}</div>
     <div class="row pinned">${btn('later', 'Decide at the camp', 'ghost')}</div>`, 'find');
-  overlay.querySelectorAll('.findhero').forEach((x) => x.addEventListener('click', () => { C.wear(c, x.dataset.h, g.kind, g.id); Save.save(S); sfx.ember(); then(); }));
+  overlay.querySelectorAll('.findhero').forEach((x) => x.addEventListener('click', () => { C.wear(c, x.dataset.h, g.kind, g.id); Save.save(S); sfx.wear(); then(); }));
   on('later', then);
 }
 // What a change of gear does to a hero, in a few words: "Attack 9 \u2192 11".
@@ -2080,7 +2089,7 @@ function campScreen(back = map, theme = false) {
     <div class="tabbody">${campTab === 'forge' ? forgeTab : campTab === 'deeds' ? deedsTab(c) : sheet}</div>
     <div class="row pinned">${btn('done', 'Back to the road', 'primary gold')}</div>`, 'camp' + (kept.same ? ' still' : ''));
   kept.put();
-  overlay.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => { sfx.pick(); campTab = t.dataset.t; campSel = null; again(); }));
+  overlay.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => { sfx.tab(); campTab = t.dataset.t; campSel = null; again(); }));
   // The forge tab: each piece shows what it would do in the box at the top before anything is spent.
   overlay.querySelectorAll('.forge').forEach((f) => f.addEventListener('click', () => { sfx.pick(); forgeAsk(c, f.dataset.h, f.dataset.s, again); }));
   // A slot or an item: show it in the box; Forge, Wear and Take off act from there, and the screen stays put.
@@ -2088,7 +2097,7 @@ function campScreen(back = map, theme = false) {
   // what could go there, each with what it would change.
   overlay.querySelectorAll('.cslot').forEach((x) => x.addEventListener('click', () => { sfx.pick(); const slot = x.dataset.slot; if (slot === 'weapon' || slot === 'armor') forgeAsk(c, campHero, slot, again); else wearAsk(c, campHero, slot, null, again); }));
   overlay.querySelectorAll('.citem').forEach((x) => x.addEventListener('click', () => { sfx.pick(); wearAsk(c, campHero, x.dataset.slot, x.dataset.x, again); }));
-  on('cdforge', () => { const p = campSel; const spent = C.forge(c, S.crowns, p.hero, p.slot); if (spent) { S.crowns -= spent; sfx.ember(); Save.save(S); } again(); });
+  on('cdforge', () => { const p = campSel; const spent = C.forge(c, S.crowns, p.hero, p.slot); if (spent) { S.crowns -= spent; sfx.forge(); Save.save(S); } again(); });
   on('cdwear', () => { const p = campSel; if (C.wear(c, p.hero, p.slot, p.x)) { sfx.ember(); Save.save(S); } again(); });
   on('cdoff', () => { const p = campSel; C.wear(c, p.hero, p.slot, null); sfx.pick(); Save.save(S); again(); });
   on('cdclear', () => { campSel = null; sfx.pick(); again(); });
@@ -2170,7 +2179,7 @@ function forgeAsk(c, id, slot, again) {
     <p class="cmnote ${ok ? '' : 'short'}">${ok ? `You have ${S.crowns} Crowns and ${c.iron} Iron.` : `Needs ${short}.`}</p>
     <div class="cmrow">${ok ? btn('cmyes', 'Forge it', 'primary gold') : ''}${btn('cmno', ok ? 'Cancel' : 'Close', 'ghost')}</div>`, 'forgeask');
   on('cmno', () => { sfx.pick(); campModalOff(); });
-  on('cmyes', () => { const spent = C.forge(c, S.crowns, id, slot); if (spent) { S.crowns -= spent; sfx.ember(); Save.save(S); } campModalOff(); again(); });
+  on('cmyes', () => { const spent = C.forge(c, S.crowns, id, slot); if (spent) { S.crowns -= spent; sfx.forge(); Save.save(S); } campModalOff(); again(); });
 }
 // A charm or keepsake slot: every one in the satchel, what it would change for this hero, and who has it now.
 function wearAsk(c, id, slot, pick, again) {
@@ -2190,7 +2199,7 @@ function wearAsk(c, id, slot, pick, again) {
   $('cmodal').querySelectorAll('.cmopt').forEach((b) => b.addEventListener('click', () => {
     const x = b.dataset.x || null;
     if (x === now) { sfx.pick(); campModalOff(); return; }
-    if (C.wear(c, id, slot, x) || !x) { x ? sfx.ember() : sfx.pick(); Save.save(S); }
+    if (C.wear(c, id, slot, x) || !x) { x ? sfx.wear() : sfx.pick(); Save.save(S); }
     campModalOff(); again();
   }));
   const p = pick && $('cmodal').querySelector(`.cmopt[data-x="${pick}"]`); if (p) p.scrollIntoView({ block: 'nearest' });
