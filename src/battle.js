@@ -2,7 +2,7 @@
 // against up to three foes. Every name, number and line here is Claude's draft for Eric to change.
 import { SIZE, EMBER, OAK, TIDE, LANTERN, SHADE, BLADE, CROWN, WITHER, COLOURS, newBoard, step, allMoves, swapCells, swapMatches, reshuffle, hasMove, lookahead, rng, removeCells, spreadWither, layWither, layLocks, layStone, layColumn, bloomWither, witherCount, dealRow, nextRow } from './board.js';
 
-export const VERSION = '0.25.0';
+export const VERSION = '0.26.0';
 export const MANA_MAX = 16;
 // Once a third of the board is gray, every color match gives half the mana.
 export const CHOKE = Math.ceil((SIZE * SIZE) / 3);

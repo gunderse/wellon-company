@@ -386,6 +386,7 @@ export function blankCamp() {
     trials: { last: '', won: 0, streak: 0 }, // Today's Trial: the last day won, how many in all, days in a row
     keys: 0, // The Fox's vault keys found (three open it)
     deeds: {}, // deed id -> done (the camp's book of deeds)
+    foxKeys: false, // The Fox's three keys given
     met: {}, // foe id -> 1, once the company has faced it (Ouldeon's bestiary)
     beaten: {}, // foe id -> how many the company has beaten or freed
     vaults: 0, // vaults opened
@@ -422,6 +423,7 @@ export function checkCamp(c) {
   }
   if (c.bounties && typeof c.bounties === 'object') for (const [k, v] of Object.entries(c.bounties)) if (/^c\d{1,2}$/.test(k) && n(v, 1e6) !== null) out.bounties[k] = n(v, 1e6);
   if (typeof c.playtest === 'boolean') out.playtest = c.playtest;
+  if (typeof c.foxKeys === 'boolean') out.foxKeys = c.foxKeys;
   if (n(c.keys, KEYS_MAX) !== null) out.keys = n(c.keys, KEYS_MAX);
   for (const key of ['met', 'beaten']) if (c[key] && typeof c[key] === 'object') for (const [k, v] of Object.entries(c[key])) if (/^[a-z]{2,20}$/.test(k) && n(v, 1e7) !== null) out[key][k] = n(v, 1e7);
   if (c.deeds && typeof c.deeds === 'object') for (const k of Object.keys(c.deeds)) if (/^[a-z0-9]{2,20}$/.test(k) && c.deeds[k]) out.deeds[k] = 1;
@@ -512,6 +514,15 @@ export const bossPurse = (i) => 50 + 20 * i;
 // a key drop"): once The Fox has joined, a won battle sometimes drops a key, and a boss always does the first time.
 // Three open the vault. The plan's draft.
 export const KEYS_FOR_VAULT = 3, KEYS_MAX = 9, KEY_CHANCE = 0.25;
+// When The Fox joins he brings three keys, so the vault can be tried at once (Eric, 27 Dec). Once a save,
+// old saves included: a save where The Fox joined before this gets them the next time it loads.
+export function foxGift(camp) {
+  if (camp.foxKeys || !camp.joined.includes('fox')) return 0;
+  camp.foxKeys = true;
+  const n = Math.min(KEYS_FOR_VAULT, KEYS_MAX - camp.keys);
+  camp.keys += n;
+  return n;
+}
 const VAULT_CHARMS = ['crown', 'blade'];
 export function dropKey(camp, b, first, rand = Math.random) {
   if (!camp.joined.includes('fox') || b.vault || camp.keys >= KEYS_MAX) return null;
@@ -567,6 +578,7 @@ export function award(camp, b) {
   if (first && b.keepsake && !camp.keepsakes.includes(b.keepsake)) { camp.keepsakes.push(b.keepsake); got.push({ kind: 'keepsake', id: b.keepsake }); }
   if (first && b.joins && !camp.joined.includes(b.joins)) {
     camp.joined.push(b.joins); got.push({ kind: 'hero', id: b.joins });
+    { const k = foxGift(camp); if (k) got.push({ kind: 'key', n: k }); }
     // A newcomer takes the back of the fighting line (fourth), so they fight next; whoever was fourth rests.
     const o = camp.order; o.splice(o.indexOf(b.joins), 1); o.splice(Math.min(3, o.length), 0, b.joins);
   }

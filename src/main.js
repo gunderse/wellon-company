@@ -151,6 +151,8 @@ function gemIcon(t) { return `art/gem-${Bd.KINDS[t]}.webp`; }
 
 // ---------- state ----------
 let S = Save.load();
+let foxGiftNote = C.foxGift(S.camp) > 0; // a save where The Fox joined before the keys were his gift
+if (foxGiftNote) Save.save(S);
 setFx(S.settings.fx); setMusicOn(S.settings.music); setVoiceOn(S.settings.voice);
 let B = null; // the battle
 let busy = false, selected = null, hintAt = 0, hintMove = null, battleNo = 0, picking = null;
@@ -632,24 +634,25 @@ function foeBladeLine(f) {
 // `h` has attack, magic and armor (a hero in battle, or the camp's stats); `foe` is optional.
 const fmtK = (x) => (Math.round(x * 100) / 100).toString();
 function abilityMath(id, h, a, foe = null, parts = null) {
+  // Short sums (Eric, 27 Dec): "2 × 11 Attack × 1.2 Magic − 0 Armor = 26".
   const m = Bt.magicK(h), A = h.attack, mg = h.magic || 0;
-  const mag = mg ? ` \u00d7 ${fmtK(m)} for Magic ${mg}` : '';
-  const arm = (k) => { const raw = Math.round(A * k * m); return foe ? `${raw}, less the ${foe.short}\u2019s Armor ${foe.armor}: <b>${Math.max(1, raw - foe.armor)}</b>` : `<b>${raw}</b>, less the foe\u2019s Armor`; };
-  const where = (key) => { const p = parts && parts[key]; return p && (p.length > 1 || (p[0] && Bt.HEROES[id] && p[0][0] !== Bt.HEROES[id].short)) ? ` (${p.map(([n, v]) => `${n} ${v}`).join(' + ')})` : ''; };
+  const mag = mg ? ` \u00d7 ${fmtK(m)} Magic` : '';
+  const less = (k) => { const raw = Math.round(A * k * m); return foe ? ` \u2212 ${foe.armor} Armor = <b>${Math.max(1, raw - foe.armor)}</b>` : ` = <b>${raw}</b>, less Armor`; };
+  const from = (key, label) => { const p = parts && parts[key]; return p && (p.length > 1 || (p[0] && Bt.HEROES[id] && p[0][0] !== Bt.HEROES[id].short)) ? `${label}: ${p.map(([n, v]) => `${n} ${v}`).join(' + ')}` : ''; };
   let f = '';
   switch (a.id) {
-    case 'emberstrike': f = `2 \u00d7 Attack ${A}${mag} = ${arm(2)}`; break;
-    case 'hammerfall': f = `1.5 \u00d7 Attack ${A}${mag} = ${arm(1.5)}, to every foe`; break;
-    case 'fingers': f = `Attack ${A}${mag} = ${arm(1)}; and 12 Crowns`; break;
-    case 'longbow': f = `2.5 \u00d7 Attack ${A}${mag} = <b>${Math.round(A * 2.5 * m)}</b>, Armor or not`; break;
-    case 'starfall': f = `2 \u00d7 Attack ${A}${mag} = <b>${Math.round(A * 2 * m)}</b>, Armor or not`; break;
-    case 'volley': f = `Attack ${A}${mag} = <b>${Math.round(A * m)}</b> an arrow, three arrows, Armor or not`; break;
+    case 'emberstrike': f = `2 \u00d7 ${A} Attack${mag}${less(2)}`; break;
+    case 'hammerfall': f = `1.5 \u00d7 ${A} Attack${mag}${less(1.5)}, each foe`; break;
+    case 'fingers': f = `${A} Attack${mag}${less(1)}, +12 Crowns`; break;
+    case 'longbow': f = `2.5 \u00d7 ${A} Attack${mag} = <b>${Math.round(A * 2.5 * m)}</b>`; break;
+    case 'starfall': f = `2 \u00d7 ${A} Attack${mag} = <b>${Math.round(A * 2 * m)}</b>`; break;
+    case 'volley': f = `3 arrows \u00d7 (${A} Attack${mag}) = <b>3 \u00d7 ${Math.round(A * m)}</b>`; break;
     case 'song': f = `16 Life${mag} = <b>${Math.round(16 * m)}</b>`; break;
-    case 'holdline': f = `Armor ${h.armor} + 3 = <b>${h.armor + 3}</b>`; break;
+    case 'holdline': f = `${h.armor} Armor + 3 = <b>${h.armor + 3}</b>`; break;
     default: return '';
   }
-  const src = [/Attack/.test(f) ? `Attack ${A}${where('attack')}` : '', mg && /Magic/.test(f) ? `Magic ${mg}${where('magic')}, each point +10%` : '', a.id === 'holdline' && where('armor') ? `Armor ${h.armor}${where('armor')}` : ''].filter(Boolean).join('. ');
-  return `<details class="amath"><summary>How it\u2019s worked out</summary><span>${f}.</span>${src ? `<span class="amsrc">${src}.</span>` : ''}</details>`;
+  const src = [/Attack/.test(f) ? from('attack', 'Attack') : '', mg && /Magic/.test(f) ? from('magic', 'Magic') : '', a.id === 'holdline' ? from('armor', 'Armor') : ''].filter(Boolean).join(' \u00b7 ');
+  return `<details class="amath"><summary>The sum</summary><span>${f}</span>${src ? `<span class="amsrc">${src}</span>` : ''}</details>`;
 }
 function abilityNowLine(h, a) {
   const live = B.foes.filter(Bt.alive);
@@ -1287,6 +1290,7 @@ function title() {
   B = null; vis.clear();
   document.body.dataset.screen = 'title';
   music(CALM);
+  if (foxGiftNote) { foxGiftNote = false; return keyTold('gift', title); }
   const lv = S.settings.level;
   const ch = C.currentChapter(camp()), CHN = C.CHAPTERS.indexOf(ch) + 1;
   const won = ch.battles.filter((b) => camp().won[b.id]).length;
@@ -1535,7 +1539,7 @@ function rewardLine(g) {
 }
 function rewardChip(g) {
   if (g.kind === 'deed') return `<span class="rw deedrw"><img src="art/ic-ledger.webp" alt="">Deed: ${C.DEEDS.find((d) => d.id === g.id).name}</span>`;
-  if (g.kind === 'key') return `<span class="rw"><img src="${KEY_ICON}" alt="">+1 vault key</span>`;
+  if (g.kind === 'key') return `<span class="rw"><img src="${KEY_ICON}" alt="">+${g.n || 1} vault key${(g.n || 1) > 1 ? 's' : ''}</span>`;
   if (g.kind === 'iron') return `<span class="rw"><img src="art/ic-iron.webp" alt="">+${g.n} Iron</span>`;
   if (g.kind === 'level') return `<span class="rw"><img src="${Bt.HEROES[g.hero].pic}" alt="">${Bt.HEROES[g.hero].short}: level ${g.level}${g.pick ? ', a choice waits at the camp' : ''}</span>`;
   if (g.kind === 'crowns') return `<span class="rw"><img src="art/gem-crown.webp" alt="">+${g.n} Crowns</span>`;
@@ -1570,6 +1574,7 @@ function finish() {
   for (const d of deeds) S.crowns += d.crowns;
   got.push(...deeds);
   const newItems = got.filter((g) => g.kind === 'charm' || g.kind === 'keepsake');
+  if (got.some((g) => g.kind === 'key' && g.n >= 3)) keyNote = 'gift';
   Save.save(S);
   const after = () => {
     // The story goes on after a first win; the chapter's end comes after the boss.
@@ -1646,11 +1651,13 @@ function keyTold(kind, then) {
   const c = camp();
   markSeen('vault:key');
   dialog(`
-    <div class="h">${kind === 'ready' ? 'Three keys' : 'A key'}</div>
-    <div class="findhead"><img src="${Bt.HEROES.fox.pic}" alt=""><div><b>${kind === 'ready' ? 'The vault can be opened' : 'A key to The Fox\u2019s vault'}</b><span>${kind === 'ready'
+    <div class="h">${kind === 'gift' ? 'The Fox\u2019s keys' : kind === 'ready' ? 'Three keys' : 'A key'}</div>
+    <div class="findhead"><img src="${Bt.HEROES.fox.pic}" alt=""><div><b>${kind === 'gift' ? 'Three keys, to start' : kind === 'ready' ? 'The vault can be opened' : 'A key to The Fox\u2019s vault'}</b><span>${kind === 'gift'
+      ? '\u201cA gift for the company,\u201d says The Fox, and lays three keys on the table. \u201cThey open my vault. Shall we see what\u2019s inside?\u201d The vault is a treasure board of its own: match coins into greater treasure, then count it all into Crowns. It opens from the title screen, the map or the camp.'
+      : kind === 'ready'
       ? 'The Fox has all three keys. The vault is a treasure board of its own: match coins into greater treasure, then count it all into Crowns.'
       : `The Fox turns it over and smiles. Three keys open the vault, a treasure board of its own. Won battles sometimes drop one, and a chapter\u2019s boss always does the first time. You have ${c.keys} of ${C.KEYS_FOR_VAULT}.`}</span></div></div>
-    <div class="row pinned">${kind === 'ready' ? btn('kgo', 'Open the vault now', 'primary gold') + btn('klater', 'Later', 'ghost') : btn('klater', 'Go on', 'primary gold')}</div>`, 'find');
+    <div class="row pinned">${kind === 'ready' || kind === 'gift' ? btn('kgo', 'Open the vault now', 'primary gold') + btn('klater', 'Later', 'ghost') : btn('klater', 'Go on', 'primary gold')}</div>`, 'find');
   on('kgo', () => vaultIntro(then));
   on('klater', then);
 }
@@ -2014,8 +2021,8 @@ function campScreen(back = map, theme = false) {
   dialog(`
     <button class="close" id="x" aria-label="Back"></button>
     <div class="h">The camp</div>
-    ${purse()}
-    <div class="tabs"><button class="tab ${campTab === 'company' ? 'on' : ''}" data-t="company"><img src="art/md-company.webp" alt="">The company</button><button class="tab ${campTab === 'forge' ? 'on' : ''}" data-t="forge"><img src="art/md-forge.webp" alt="">Erwin\u2019s forge</button><button class="tab ${campTab === 'deeds' ? 'on' : ''}" data-t="deeds"><img src="art/ic-ledger.webp" alt="">Deeds</button></div>
+    ${purse()}${C.vaultOpen(c) ? `<button id="campvault" class="ghost small cvault ${C.vaultFor(c).ready ? 'ready' : ''}"><img src="art/ic-vault.webp" alt="">The Fox\u2019s vault${C.vaultFor(c).ready ? '' : ` \u00b7 ${c.keys} of ${C.KEYS_FOR_VAULT} keys`}</button>` : ''}
+    <div class="tabs"><button class="tab ${campTab === 'company' ? 'on' : ''}" data-t="company"><img src="art/md-company.webp" alt=""><span class="tl">The company</span><span class="ts">Party</span></button><button class="tab ${campTab === 'forge' ? 'on' : ''}" data-t="forge"><img src="art/md-forge.webp" alt=""><span class="tl">Erwin\u2019s forge</span><span class="ts">Forge</span></button><button class="tab ${campTab === 'deeds' ? 'on' : ''}" data-t="deeds"><img src="art/ic-ledger.webp" alt="">Deeds</button></div>
     <div class="tabbody">${campTab === 'forge' ? `<div class="fdetail">${campDetail(c, campHero, sel)}</div>` + forgeTab : campTab === 'deeds' ? deedsTab(c) : sheet}</div>
     <div class="row pinned">${btn('done', 'Back to the road', 'primary gold')}</div>`, 'camp' + (kept.same ? ' still' : ''));
   kept.put();
@@ -2051,6 +2058,8 @@ function campScreen(back = map, theme = false) {
   on('fwd', () => moveIn(-1));
   overlay.querySelectorAll('.pickform').forEach((x) => x.addEventListener('click', () => { unlock(); if (C.choosePick(c, campHero, +x.dataset.at, x.dataset.form)) { Save.save(S); sfx.spark(); again(); } }));
   on('bwd', () => moveIn(1));
+  // The vault opens from the camp too (Eric, 27 Dec); its end comes back here.
+  on('campvault', () => { sfx.pick(); campSel = null; vaultIntro(() => campScreen(back)); });
   on('done', () => { campSel = null; back(); });
   on('x', () => { campSel = null; back(); });
 }
@@ -2258,6 +2267,7 @@ function testTools(back) {
     <div class="row tt">${btn('t_items', 'Every charm and keepsake', 'ghost small')}${btn('t_gear', 'Best gear for everyone', 'ghost small')}</div>
     <div class="h2">Side games</div>
     <div class="row tt">${btn('t_vault', 'Open the vault now', 'ghost small')}${btn('t_trial', 'Today\u2019s Trial again', 'ghost small')}</div>
+    <div class="row tt">${btn('t_forge', 'Play a forgery', 'ghost small')}${btn('t_heist', 'Play a heist', 'ghost small')}</div>
     <p class="note" id="ttmsg">${C.CHAPTERS.filter((ch) => C.chapterDone(c, ch)).length} chapters done \u00b7 ${c.joined.length} heroes \u00b7 ${S.crowns} Crowns \u00b7 ${c.iron} Iron \u00b7 ${c.keys} keys</p>
     <div class="row">${has ? btn('t_back', 'Put my save back as it was', 'ghost small') : ''}${btn('t_off', 'Turn test tools off', 'ghost small')}</div>`, 'settings tests');
   const done = (msg) => { Save.save(S); sfx.pick(); testTools(back); $('ttmsg').textContent = msg; };
@@ -2277,6 +2287,10 @@ function testTools(back) {
   on('t_items', () => { pretest(); for (const k of Object.keys(C.CHARMS)) if (!c.charms.includes(k)) c.charms.push(k); for (const k of Object.keys(C.KEEPSAKES)) if (!c.keepsakes.includes(k)) c.keepsakes.push(k); done('Every charm and keepsake is in the satchel.'); });
   on('t_gear', () => { pretest(); const cap = C.tierCap(c); for (const id of Object.keys(c.gear)) { c.gear[id].weapon = Math.max(c.gear[id].weapon, cap); c.gear[id].armor = Math.max(c.gear[id].armor, cap); } done('Everyone has the best gear the forge can make.'); });
   on('t_vault', () => { pretest(); if (!c.joined.includes('fox')) c.joined.push('fox'); c.keys = Math.max(c.keys, C.KEYS_FOR_VAULT); Save.save(S); B = null; vaultIntro(title); });
+  // Straight into one of Pike's forgeries or one of The Fox's heists, whatever the save (Eric, 27 Dec).
+  const play = (id) => { pretest(); for (const h of ['pike', 'fox']) if (!c.joined.includes(h)) c.joined.push(h); Save.save(S); paused = false; pauseMusic(false); B = null; start(C.battleById(id)); };
+  on('t_forge', () => play('c3b1'));
+  on('t_heist', () => play('c4b1'));
   on('t_trial', () => { pretest(); c.trials.last = null; done('Today\u2019s Trial can be fought again.'); });
   on('t_mana', () => { for (const h of B.heroes) if (Bt.alive(h)) h.mana = Bt.MANA_MAX; paused = false; pauseMusic(false); closeDialog(); refresh(); });
   on('t_win', () => { pretest(); for (const f of B.foes) { f.life = 0; } if (B.goal) for (const k of Object.keys(B.goal.need)) B.goal.got[k] = B.goal.need[k]; if (B.heist) B.heist.got = B.heist.locks; B.over = 'won'; paused = false; pauseMusic(false); closeDialog(); finish(); });
