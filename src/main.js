@@ -628,6 +628,29 @@ function foeBladeLine(f) {
     : `Attack ${f.attack}. Only the foe in front strikes with Blades; from the front this one would strike ${h.short} for ${n(3)} with three in a line.`;
 }
 // An ability's real numbers now, from the hero's stats and the foes' Armor.
+// How an ability's number is worked out, with the hero's gear and level in it (Eric, 27 Dec).
+// `h` has attack, magic and armor (a hero in battle, or the camp's stats); `foe` is optional.
+const fmtK = (x) => (Math.round(x * 100) / 100).toString();
+function abilityMath(id, h, a, foe = null, parts = null) {
+  const m = Bt.magicK(h), A = h.attack, mg = h.magic || 0;
+  const mag = mg ? ` \u00d7 ${fmtK(m)} for Magic ${mg}` : '';
+  const arm = (k) => { const raw = Math.round(A * k * m); return foe ? `${raw}, less the ${foe.short}\u2019s Armor ${foe.armor}: <b>${Math.max(1, raw - foe.armor)}</b>` : `<b>${raw}</b>, less the foe\u2019s Armor`; };
+  const where = (key) => { const p = parts && parts[key]; return p && (p.length > 1 || (p[0] && Bt.HEROES[id] && p[0][0] !== Bt.HEROES[id].short)) ? ` (${p.map(([n, v]) => `${n} ${v}`).join(' + ')})` : ''; };
+  let f = '';
+  switch (a.id) {
+    case 'emberstrike': f = `2 \u00d7 Attack ${A}${mag} = ${arm(2)}`; break;
+    case 'hammerfall': f = `1.5 \u00d7 Attack ${A}${mag} = ${arm(1.5)}, to every foe`; break;
+    case 'fingers': f = `Attack ${A}${mag} = ${arm(1)}; and 12 Crowns`; break;
+    case 'longbow': f = `2.5 \u00d7 Attack ${A}${mag} = <b>${Math.round(A * 2.5 * m)}</b>, Armor or not`; break;
+    case 'starfall': f = `2 \u00d7 Attack ${A}${mag} = <b>${Math.round(A * 2 * m)}</b>, Armor or not`; break;
+    case 'volley': f = `Attack ${A}${mag} = <b>${Math.round(A * m)}</b> an arrow, three arrows, Armor or not`; break;
+    case 'song': f = `16 Life${mag} = <b>${Math.round(16 * m)}</b>`; break;
+    case 'holdline': f = `Armor ${h.armor} + 3 = <b>${h.armor + 3}</b>`; break;
+    default: return '';
+  }
+  const src = [/Attack/.test(f) ? `Attack ${A}${where('attack')}` : '', mg && /Magic/.test(f) ? `Magic ${mg}${where('magic')}, each point +10%` : '', a.id === 'holdline' && where('armor') ? `Armor ${h.armor}${where('armor')}` : ''].filter(Boolean).join('. ');
+  return `<details class="amath"><summary>How it\u2019s worked out</summary><span>${f}.</span>${src ? `<span class="amsrc">${src}.</span>` : ''}</details>`;
+}
 function abilityNowLine(h, a) {
   const live = B.foes.filter(Bt.alive);
   if (a.id === 'emberstrike' || a.id === 'fingers' || a.id === 'hammerfall') {
@@ -671,10 +694,12 @@ function fillAbilities() {
       const ok = Bt.canCast(B, h, a) && !busy;
       const tline = a.target === 'foe' ? `<span class="atgt">After Use, tap the foe it is for.</span>` : '';
       const nline = abilityNowLine(h, a); const now = nline ? `<span class="anow">${nline}</span>` : '';
+      const tgt = a.target === 'foe' || ['emberstrike', 'hammerfall', 'fingers'].includes(a.id) ? (B.foes[B.target] && Bt.alive(B.foes[B.target]) ? B.foes[B.target] : Bt.front(B.foes)) : null;
+      const math = abilityMath(h.id, h, a, tgt, C.statParts(h.id, camp()));
       const mline = a.memory ? `<span class="amem"><b>Memory ${B.memory} of ${Bt.MEMORY_MAX}.</b> ${B.memory >= Bt.SONG_MEMORY ? `Each Song takes ${Bt.SONG_MEMORY}, for good. Only you see this.` : 'The song has nothing left to take.'}</span>` : '';
       return `<div class="arow">
         <img class="aico" src="${a.icon}" alt="">
-        <div class="atext"><b>${a.name}${a.quick ? ' <em>quick</em>' : ''}</b><span>${a.text}</span>${now}${tline}${mline}</div>
+        <div class="atext"><b>${a.name}${a.quick ? ' <em>quick</em>' : ''}</b><span>${a.text}</span>${now}${math}${tline}${mline}</div>
         <button class="use primary ${ok ? 'gold' : ''}" data-a="${a.id}" ${ok ? '' : 'disabled'} aria-label="Use ${a.name}, ${a.cost} mana"><span class="ucost">${a.cost}</span>Use</button>
       </div>`;
     }).join('')}`;
@@ -1915,7 +1940,7 @@ function kitPanel(c, h, st) {
   const rows = h.abilities.map((a) => {
     const on = kit.includes(a.id), locked = a.learn && !learned;
     const side = locked ? `<i class="kitnote">Learned at level ${C.LEARN_AT}</i>` : !learned ? '' : on ? `<button class="ghost small kitleave" data-a="${a.id}">Leave behind</button>` : `<i class="kitnote">Left at camp</i>`;
-    return `<div class="kitrow ${on ? 'on' : 'off'} ${locked ? 'locked' : ''}"><img src="${a.icon}" alt=""><span class="kt"><b>${a.name}${a.quick ? ' <em>quick</em>' : ''}</b><span>${a.text}</span></span><i class="kc">${cost(a)}</i>${side}</div>`;
+    return `<div class="kitrow ${on ? 'on' : 'off'} ${locked ? 'locked' : ''}"><img src="${a.icon}" alt=""><span class="kt"><b>${a.name}${a.quick ? ' <em>quick</em>' : ''}</b><span>${a.text}</span>${abilityMath(h.id, st, a, null, C.statParts(h.id, c))}</span><i class="kc">${cost(a)}</i>${side}</div>`;
   }).join('');
   const wait = C.kitWaits(c, h.id) ? `<div class="kithead new"><b>New: ${h.abilities.find((a) => a.learn).name}.</b> Two abilities go into battle. Leave one behind, or keep these. ${btn('kitkeep', 'Keep these two', 'ghost small')}</div>` : learned ? '<div class="kithead">Two abilities go into battle; the third waits at the camp.</div>' : '';
   return `<div class="kit ${C.kitWaits(c, h.id) ? "waits" : ""}">${wait}${rows}</div>`;
@@ -1972,11 +1997,11 @@ function campScreen(back = map, theme = false) {
   const sheet = `<div class="campco">
     <div class="ccols"><section class="csheet">
     <div class="cline"><span>The line, front to back. Drag a hero to move them, or tap to see them.</span>
-      <div class="pickers" id="pickers">${line.map((id, k) => `<button class="hpick ${id === campHero ? 'on' : ''} ${k >= 4 ? 'resting' : ''}" data-h="${id}"><img src="${H(id).pic}" alt="" draggable="false"><i class="pos">${k < 4 ? k + 1 : 'rest'}</i><span>${H(id).short}</span></button>`).join('')}</div></div>
+      <div class="pickers" id="pickers">${line.map((id, k) => `<button class="hpick ${id === campHero ? 'on' : ''} ${k >= 4 ? 'resting' : ''}" data-h="${id}"><img src="${H(id).pic}" alt="" draggable="false"><span><i class="pos">${k < 4 ? k + 1 : 'rest'}</i>${H(id).short}</span></button>`).join('')}</div></div>
       <div class="sheethead"><img class="big" src="${h.pic}" alt=""><div><b class="hn">${h.name}</b><span class="role">${h.role}</span><span class="hcols">${h.colours.map((k) => `<img src="${gemIcon(k)}" alt="${KIND_NAMES[k]}">`).join('')} mana</span>${levelLine(c, h.id)}</div>
         <div class="inline"><span>${lpos >= 4 ? 'Resting' : 'In line'}</span><b>${lpos + 1} of ${line.length}</b><span class="arrows"><button class="ghost small" id="fwd" aria-label="Move forward">\u25b2</button><button class="ghost small" id="bwd" aria-label="Move back">\u25bc</button></span></div></div>
       <p class="note leadnote">${lpos >= 4 ? `Four fight; ${h.short} rests at the camp. Move ${h.short} up to fight.` : lpos === 0 ? `${h.short} leads: the Blades strike with ${h.short}\u2019s Attack, and foes\u2019 Blades hit ${h.short} first.` : `${line[0] ? H(line[0]).short : ''} leads the line. Move ${h.short} up to lead.`}</p>
-      <div class="stats4"><span>Life<b>${st.life}${plus(st.life, h.life)}</b></span><span>Armor<b>${st.armor}${plus(st.armor, h.armor)}</b></span><span>Attack<b>${st.attack}${plus(st.attack, h.attack)}</b></span><span>Magic<b>${st.magic}${plus(st.magic, 0)}</b></span></div>
+      <div class="stats4">${[['life', 'Life', h.life], ['armor', 'Armor', h.armor], ['attack', 'Attack', h.attack], ['magic', 'Magic', h.magic || 0]].map(([k, label, base]) => `<button class="stile" data-stat="${k}"><i>${label}</i><b>${st[k]}</b>${st[k] > base ? `<em>+${st[k] - base}</em>` : '<em class="none">\u00a0</em>'}</button>`).join('')}</div>
       ${campHero === 'simonus' ? `<div class="memrow"><span>Memory</span><span class="memo big"><i style="width:${(100 * c.memory) / Bt.MEMORY_MAX}%"></i></span><b>${c.memory} of ${Bt.MEMORY_MAX}</b></div>` : ''}
       ${pickPanel(c, h.id)}
       ${kitPanel(c, h, st)}
@@ -2006,6 +2031,9 @@ function campScreen(back = map, theme = false) {
   on('cdclear', () => { campSel = null; sfx.pick(); again(); });
   overlay.querySelectorAll('.kitleave').forEach((x) => x.addEventListener('click', () => { const kit = C.kitOf(c, campHero), all = Bt.HEROES[campHero].abilities.map((a) => a.id); const out = all.find((id) => !kit.includes(id)); if (C.setKit(c, campHero, kit.map((id) => (id === x.dataset.a ? out : id)))) { sfx.ember(); Save.save(S); } again(); }));
   on('kitkeep', () => { C.setKit(c, campHero, C.kitOf(c, campHero)); sfx.pick(); Save.save(S); again(); });
+  // Each stat explains itself and where its number comes from (Eric, 27 Dec).
+  const parts = C.statParts(campHero, c);
+  overlay.querySelectorAll('.stile').forEach((x) => { const html = () => statTip(x.dataset.stat, st[x.dataset.stat], parts[x.dataset.stat], h); floatTip(x, html); x.addEventListener('click', () => { sfx.pick(); showTip(x, html()); }); });
   // The line: tap a hero to see them; drag one along the row to move them (Eric, 27 Dec: no separate mode).
   dragLine($('pickers'), (id) => { if (id === campHero) return; sfx.pick(); campHero = id; campSel = null; again(true); }, (id, to) => {
     const ord = line.filter((x) => x !== id); ord.splice(to, 0, id);
@@ -2025,6 +2053,17 @@ function campScreen(back = map, theme = false) {
   on('bwd', () => moveIn(1));
   on('done', () => { campSel = null; back(); });
   on('x', () => { campSel = null; back(); });
+}
+const STAT_WORDS = {
+  life: 'How much harm the hero can take. At none, the hero falls for the rest of the battle.',
+  armor: 'Taken off every blow that lands on the hero, from Blades and from foes\u2019 moves. A blow always does at least 1.',
+  attack: 'The hero\u2019s strength. Blades strike the front foe with the front hero\u2019s Attack, and most abilities that harm are worked out from it.',
+  magic: 'Makes abilities stronger: each point adds 10% to what an ability harms or heals.',
+};
+function statTip(k, n, parts, h) {
+  const label = { life: 'Life', armor: 'Armor', attack: 'Attack', magic: 'Magic' }[k];
+  const sum = parts && (parts.length > 1 || (parts[0] && parts[0][0] !== h.short)) ? `<span class="rpm">${parts.map(([nm, v]) => `${nm} ${v}`).join(' + ')} = ${n}</span>` : '';
+  return `<b class="rpt">${label} ${n}</b><span>${STAT_WORDS[k]}</span>${k === 'magic' && n ? `<span>For ${h.short} now: \u00d7${fmtK(1 + 0.1 * n)}.</span>` : ''}${sum}`;
 }
 // Keep the camp where it was when it draws again: no pop, and every list scrolled as before.
 function keepScroll() {

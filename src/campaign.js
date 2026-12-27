@@ -468,6 +468,21 @@ function gearStats(id, camp) {
   };
 }
 
+// Where each of a hero's numbers comes from, for the camp's tooltips and the ability maths (Eric, 27 Dec).
+export function statParts(id, camp) {
+  const H = HEROES[id], g = (camp && camp.gear[id]) || { weapon: 0, armor: 0, charm: null, keepsake: null };
+  const ch = g.charm ? CHARMS[g.charm] : null, ks = g.keepsake ? KEEPSAKES[g.keepsake] : null, ar = ARMOR_BONUS[g.armor || 0], L = levelStats(id, camp);
+  const lv = `Level ${L.level}`, arn = ARMORS[id][g.armor || 0], wpn = WEAPONS[id][g.weapon || 0];
+  const parts = {
+    life: [[H.short, H.life], [lv, L.life], [arn, ar.life], [ch && ch.name, ch && ch.life], [ks && ks.name, ks && ks.life]],
+    armor: [[H.short, H.armor], [arn, ar.armor], [ch && ch.name, ch && ch.armor]],
+    attack: [[H.short, H.attack], [wpn, WEAPON_ATTACK[g.weapon || 0]], [lv, L.attack], [ch && ch.name, ch && ch.attack]],
+    magic: [[H.short, H.magic || 0], [lv, L.magic], [ch && ch.name, ch && ch.magic], [ks && ks.name, ks && ks.magic]],
+  };
+  for (const k of Object.keys(parts)) { const p = parts[k].filter(([n, v], i) => i === 0 || (n && v)).map(([n, v]) => [n, v || 0]); parts[k] = p.length > 1 && !p[0][1] ? p.slice(1).concat([]) : p; }
+  return parts;
+}
+
 // A chapter opens once the one before it is done; inside it, battles open one after another.
 export const chapterDone = (camp, ch = CHAPTERS[0]) => ch.battles.every((b) => camp.won[b.id]);
 // The Playtest switch in Settings opens every chapter and battle (the plan, as in Defend the Realm).
