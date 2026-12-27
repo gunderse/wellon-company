@@ -1672,7 +1672,8 @@ function vaultIntro(back) {
       <li><b>${b.turns} turns</b> to start${b.turns > VT.BASE_TURNS ? `, ${b.turns - VT.BASE_TURNS} of them from The Fox\u2019s level and the vaults already opened` : ''}.</li>
       <li>A match of four or five earns a turn. Three hourglasses in a line earn two.</li>
       <li>Merges fill The Fox\u2019s meter: full, Light Fingers lifts one piece up a kind.</li>
-      <li>When the turns run out, everything on the board is counted into Crowns, and once in a while The Fox finds another key. The further the tale has gone, the richer the vault.</li>
+      <li>When the turns run out, everything on the board is counted into Crowns. The further the tale has gone, the richer the vault.</li>
+      <li>Every hoard you make holds a vault key, and so does one chest in four.</li>
     </ul>
     <p class="learned">${b.ready ? `Keys: ${c.keys} of ${C.KEYS_FOR_VAULT}. Opening the vault spends them.` : `Keys: ${c.keys} of ${C.KEYS_FOR_VAULT}. Won battles sometimes drop one, and a chapter\u2019s boss always does the first time.`}</p>
     <div class="row pinned">${b.ready ? btn('vopen', 'Open the vault', 'primary gold') : btn('vback', 'Back', 'primary gold')}</div>`, 'intro vintro');
@@ -1689,7 +1690,7 @@ function vaultPlay(b, back) {
     <div class="vhead"><div class="vturns"><span>Turns</span><b id="vleft">${V.left}</b></div><div class="vworth"><span>Worth</span><b id="vworth">0</b><img src="${gemIcon(6)}" alt=""></div>
       <div class="vmeter"><span class="vbar"><i id="vbar"></i></span><button id="vlf" class="ghost small dim" aria-describedby="vlftip"><img src="art/ab-lightfingers.webp" alt="">Light Fingers</button></div></div>
     <div class="vboard" id="vboard"></div><div class="vbanner" id="vbanner" aria-live="polite"></div>
-    <p class="vhint" id="vhint">Swap two pieces side by side to line up three of a kind.</p>`, 'vaultdlg');
+    <div class="vfoot"><p class="vhint" id="vhint">Swap two pieces side by side to line up three of a kind.</p><button id="vhelp" class="ghost small vhelp" aria-label="How the vault works"><img src="art/ic-ledger.webp" alt="">Help</button></div>`, 'vaultdlg');
   const bd = $('vboard');
   VS.cell = Math.floor(bd.clientWidth / VT.SIZE);
   bd.style.height = VS.cell * VT.SIZE + 'px';
@@ -1702,6 +1703,7 @@ function vaultPlay(b, back) {
   // Light Fingers explains itself: point at it, or tap it before the meter is full (Eric, 27 Dec).
   const lfTip = () => `<b class="rpt"><img src="art/ab-lightfingers.webp" alt="">Light Fingers</b><span>The Fox\u2019s knack. Every merge fills the purple meter.</span><span>When it\u2019s full, tap Light Fingers, then a piece: The Fox lifts it up one kind, a copper to silver, a jewel to a goblet. Not a chest or the hoard.</span><span class="rpm">The meter: ${Math.min(VS.V.meter, VT.METER)} of ${VT.METER}.${VS.V.meter >= VT.METER ? ' Ready now.' : ''}</span>`;
   floatTip($('vlf'), lfTip);
+  on('vhelp', () => { sfx.pick(); vaultHelp(); });
   on('vlf', () => { if (VS.V.meter < VT.METER) { showTip($('vlf'), lfTip()); sfx.pick(); return; } VS.lf = !VS.lf; $('vlf').classList.toggle('on', VS.lf); $('vhint').textContent = VS.lf ? 'Tap a piece: The Fox lifts it up a kind (not a chest or the hoard).' : 'Swap two pieces side by side to line up three of a kind.'; sfx.pick(); });
 }
 // A turned tablet or a resized window: the board takes its new size, and every piece and floor stone moves with it.
@@ -1715,6 +1717,22 @@ function vRelayout() {
   vResync();
 }
 window.addEventListener('resize', () => setTimeout(vRelayout, 120));
+// How the vault works, opened from its Help button (Eric, 27 Dec): the ladder of treasure, kind by kind, and the rules.
+function vaultHelp() {
+  const T = VT.TIERS, kinds = T.map((t, i) => `<div class="vhrow"><img src="${vArt(i)}" alt=""><span class="vhn"><b>${t.name}</b><span>${t.value} point${t.value === 1 ? '' : 's'}</span></span>${i < VT.MAX ? `<span class="vhto" title="Three make ${T[i + 1].name}"><i>\u2192</i><img src="${vArt(i + 1)}" alt="${T[i + 1].name}"></span>` : '<span class="vhto top">The top</span>'}</div>`).join('');
+  campModal(`<div class="cmtitle">How the vault works</div>
+    <p class="cmnote">Three of a kind in a line make one piece of the next kind.</p>
+    <div class="vhlist">${kinds}</div>
+    <ul class="vhrules">
+      <li><b>Lines of five,</b> or an L or T of five, skip a kind: three coppers become silver, five become gold. Three hoards are counted at once, in full.</li>
+      <li><b>Turns:</b> a match of four or five earns one more. <img src="${vArt(VT.HOURGLASS)}" alt=""> Three hourglasses earn two.</li>
+      <li><b>Light Fingers:</b> merges fill The Fox\u2019s meter. When it\u2019s full, he lifts one piece up a kind.</li>
+      <li><b>Keys:</b> one chest in four you make has a key in it, and every hoard does. A chest or hoard left on the board can still hold one at the count.</li>
+      <li><b>The count:</b> when the turns run out, every piece is counted, and every 10 points is a Crown.${VS && VS.k < 1 ? ` Early in the tale the vault pays ${Math.round(VS.k * 100)} in every 100; it pays in full from chapter 7.` : ''}</li>
+    </ul>
+    <div class="cmrow">${btn('cmno', 'Back to the vault', 'primary gold')}</div>`, 'vhelpcard');
+  on('cmno', () => { sfx.pick(); campModalOff(); });
+}
 function vTile(p, r, c, fromRow = null) {
   const el = document.createElement('div');
   el.className = 'vt'; el.dataset.id = p.id;
@@ -1823,6 +1841,7 @@ async function vStep(st, chain) {
     if (g.t === VT.HOURGLASS) popText(anchor, '+2 turns', 'heal');
     else if (g.cashed) popText(anchor, `Hoard cashed! +${Math.round(VT.crownsFor(g.cashed) * VS.k)}`, 'freed');
     else if (g.newT >= 4) setTimeout(() => popText(VS.els.get(g.id), VT.TIERS[g.newT].name, 'freed'), 200);
+    if (g.key) setTimeout(() => { popText(VS.els.get(g.id) || anchor, g.newT === VT.MAX ? 'A key in the hoard!' : 'A key in the chest!', 'heal'); fly('fx-loot', VS.els.get(g.id) || anchor, $('vleft'), { size: 40, ms: 600, arc: 40 }); sfx.spark(); }, 650);
   }
   sfx.match(chain, Math.min(6, best));
   if (best >= 3) sfx.coin();
@@ -1879,7 +1898,7 @@ async function vaultTally() {
   dialog(`
     <div class="vehead"><img class="velaurel" src="art/rw-laurel.webp" alt=""><img class="vebest" src="${vArt(V.best)}" alt=""></div>
     <div class="h big">The vault, counted</div>
-    <p class="vesay">${key ? 'And under the last chest, wrapped in oilcloth: another key. The Fox pockets it without a word.' : 'The Fox locks the vault behind the company, out of habit.'}</p>
+    <p class="vesay">${key ? (key.n > 1 ? `${key.n} keys turned up in the treasure. The Fox pockets them without a word.` : 'Among the treasure, wrapped in oilcloth: another key. The Fox pockets it without a word.') : 'The Fox locks the vault behind the company, out of habit.'}</p>
     <div class="vecrowns"><img src="art/ic-crowns.webp" alt=""><b>+${crowns}</b><span>Crowns</span></div>
     <div class="vekinds">${kinds.map(([tier, n]) => `<span title="${VT.TIERS[tier].name}: ${VT.TIERS[tier].value} each"><img src="${vArt(tier)}" alt="${VT.TIERS[tier].name}"><b>\u00d7${n}</b></span>`).join('')}</div>
     <div class="vefacts"><span><i>Treasure</i><b>${t.points}</b></span><span><i>Best piece</i><b>${VT.TIERS[V.best].name}</b></span><span><i>Turns earned</i><b>${V.gained}</b></span></div>

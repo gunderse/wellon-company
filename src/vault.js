@@ -1,8 +1,8 @@
 // The Fox's vault (Eric, 26 Dec): a treasure board of its own. Three of a kind merge into one piece of the next
 // kind, copper up to a hoard; a set number of turns, more for a match of four or five and for hourglasses; when the
 // turns run out the treasure is counted into Crowns, and very rarely another key turns up. The plan's draft.
-// No foes and no Wither. It costs three keys, and it pays back less than a third of a key on average, so it
-// can't feed itself.
+// No foes and no Wither. It costs three keys and pays back well under one on average (a key in one chest made
+// in four, and in every hoard), so it can't feed itself.
 import { rng } from './board.js';
 
 export const SIZE = 7;
@@ -14,12 +14,15 @@ export const TIERS = [
   { id: 'jewel', name: 'A cut jewel', value: 75 },
   { id: 'goblet', name: 'A jeweled goblet', value: 210 },
   { id: 'chest', name: 'A treasure chest', value: 600 },
-  { id: 'hoard', name: 'The Fox\u2019s hoard', value: 1600 },
+  { id: 'hoard', name: 'The vault\u2019s hoard', value: 1600 },
 ];
 export const MAX = TIERS.length - 1;
 export const HOURGLASS = 99; // three hourglasses in a line give three more turns
 export const METER = 10; // merges fill The Fox's meter; full, Light Fingers lifts one piece a tier
 export const BASE_TURNS = 12;
+// The top of the ladder can hold a key (Eric, 27 Dec): one in four chests made has a key in it, and every hoard
+// made has one. A key a vault is about the best a strong player sees, against the three it costs.
+export const CHEST_KEY = 0.25;
 // Points to Crowns, after the tally.
 export const crownsFor = (points) => Math.round(points / 10);
 // The chance of another key: chests and hoards make it likelier, never above about one in seven.
@@ -38,7 +41,7 @@ function spawnKind(r) {
 const at = (g, r, c) => (r >= 0 && r < SIZE && c >= 0 && c < SIZE ? g[r][c] : null);
 
 export function newVault({ seed = 1, turns = BASE_TURNS } = {}) {
-  const V = { grid: [], left: turns, start: turns, meter: 0, merges: 0, best: 0, bonus: 0, nextId: 1, rand: rng(seed), over: false, gained: 0 };
+  const V = { grid: [], left: turns, start: turns, meter: 0, merges: 0, best: 0, bonus: 0, nextId: 1, rand: rng(seed), over: false, gained: 0, keys: 0 };
   for (let r = 0; r < SIZE; r++) {
     V.grid.push([]);
     for (let c = 0; c < SIZE; c++) {
@@ -116,6 +119,7 @@ function resolveOnce(V, origin) {
       keep.t = nt; out.newT = nt; out.id = keep.id;
       for (const [r, c] of g.cells) if (r !== mid[0] || c !== mid[1]) gone.add(r * SIZE + c);
       V.merges++; V.meter = Math.min(METER, V.meter + 1 + Math.floor(g.t / 2)); V.best = Math.max(V.best, nt);
+      if (nt === MAX || (nt === MAX - 1 && V.rand() < CHEST_KEY)) { V.keys++; out.key = true; }
     }
     step.turns += out.turns;
     step.groups.push(out);
@@ -168,7 +172,7 @@ export function tally(V) {
   const counts = Array(TIERS.length).fill(0);
   for (const row of V.grid) for (const p of row) if (p.t !== HOURGLASS) counts[p.t]++;
   const points = counts.reduce((a, n, t) => a + n * TIERS[t].value, 0) + V.bonus;
-  return { counts, points, bonus: V.bonus, crowns: crownsFor(points), keyChance: keyChance(counts) };
+  return { counts, points, bonus: V.bonus, crowns: crownsFor(points), keyChance: keyChance(counts), found: V.keys || 0 };
 }
 
 // A simple player for tests and tuning: the move that merges the highest kinds.

@@ -548,7 +548,10 @@ export function awardVault(camp, result, rand = Math.random) {
   const got = [{ kind: 'crowns', n: result.crowns }];
   const charm = VAULT_CHARMS.find((x) => !camp.charms.includes(x));
   if (charm) { camp.charms.push(charm); got.push({ kind: 'charm', id: charm }); }
-  if (camp.keys < KEYS_MAX && rand() < result.keyChance) { camp.keys++; got.push({ kind: 'key', n: 1 }); }
+  // Keys found in chests and hoards on the board, then the small chance of one more at the count.
+  let k = Math.min(result.found || 0, KEYS_MAX - camp.keys);
+  if (camp.keys + k < KEYS_MAX && rand() < result.keyChance) k++;
+  if (k > 0) { camp.keys += k; got.push({ kind: 'key', n: k }); }
   return got;
 }
 export function award(camp, b) {
@@ -835,7 +838,7 @@ export const DEEDS = [
   { id: 'trial3', name: 'Three days running', text: 'Win Today\u2019s Trial three days in a row.', pay: { key: 1 }, done: (c) => c.trials.streak >= 3, count: (c) => [Math.min(3, c.trials.streak), 3] },
   { id: 'road10', name: 'The long way round', text: 'Reach mile 10 of the Long Road.', pay: { key: 1 }, done: (c) => c.road.best >= 10, count: (c) => [Math.min(10, c.road.best), 10] },
   { id: 'met12', name: 'Know your foe', text: 'Face twelve kinds of foe.', pay: { crowns: 40 }, done: (c) => Object.keys(c.met).length >= 12, count: (c) => [Object.keys(c.met).length, 12] },
-  { id: 'hoard', name: 'The Fox\u2019s hoard', text: 'Make a hoard in the vault.', pay: { crowns: 80 }, done: (c, e) => e.best >= 7 },
+  { id: 'hoard', name: 'The vault\u2019s hoard', text: 'Make a hoard in the vault.', pay: { crowns: 80 }, done: (c, e) => e.best >= 7 },
   { id: 'vault200', name: 'Counting house', text: 'Count 200 Crowns from one vault.', pay: { crowns: 50 }, done: (c, e) => !!e.vault && e.vault.crowns >= 200 },
   { id: 'vile', name: 'Driven off', text: 'Drive Vile from the Wither front.', pay: { crowns: 150, key: 1 }, done: (c) => !!c.won.c9b5 },
 ];
