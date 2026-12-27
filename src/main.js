@@ -1704,6 +1704,17 @@ function vaultPlay(b, back) {
   floatTip($('vlf'), lfTip);
   on('vlf', () => { if (VS.V.meter < VT.METER) { showTip($('vlf'), lfTip()); sfx.pick(); return; } VS.lf = !VS.lf; $('vlf').classList.toggle('on', VS.lf); $('vhint').textContent = VS.lf ? 'Tap a piece: The Fox lifts it up a kind (not a chest or the hoard).' : 'Swap two pieces side by side to line up three of a kind.'; sfx.pick(); });
 }
+// A turned tablet or a resized window: the board takes its new size, and every piece and floor stone moves with it.
+function vRelayout() {
+  const bd = VS && $('vboard'); if (!bd || VS.busy) return;
+  bd.style.height = '';
+  const cell = Math.floor(bd.clientWidth / VT.SIZE); if (!cell || cell === VS.cell) { bd.style.height = VS.cell * VT.SIZE + 'px'; return; }
+  VS.cell = cell; bd.style.height = cell * VT.SIZE + 'px';
+  bd.querySelectorAll('.vfloor').forEach((f, k) => { f.style.width = f.style.height = cell + 'px'; f.style.transform = `translate(${(k % VT.SIZE) * cell}px,${Math.floor(k / VT.SIZE) * cell}px)`; });
+  for (const el of VS.els.values()) el.style.width = el.style.height = cell + 'px';
+  vResync();
+}
+window.addEventListener('resize', () => setTimeout(vRelayout, 120));
 function vTile(p, r, c, fromRow = null) {
   const el = document.createElement('div');
   el.className = 'vt'; el.dataset.id = p.id;
@@ -1723,14 +1734,18 @@ function vHud() {
   $('vlf').disabled = !!V.over; $('vlf').classList.toggle('dim', V.meter < VT.METER); $('vlf').classList.toggle('full', V.meter >= VT.METER);
   $('vleft').parentNode.classList.toggle('low', V.left <= 3);
 }
-const vCellAt = (e) => { const r = $('vboard').getBoundingClientRect(); const c = Math.floor((e.clientX - r.left) / VS.cell), rr = Math.floor((e.clientY - r.top) / VS.cell); return rr >= 0 && rr < VT.SIZE && c >= 0 && c < VT.SIZE ? [rr, c] : null; };
+// Where a finger or the mouse is, from the board's size as the screen draws it. Large screens zoom the dialog,
+// and then the board's own width (in layout pixels) is smaller than it looks (Eric, 27 Dec: on a landscape
+// tablet a swipe picked the piece one down and one to the right).
+const vShown = () => $('vboard').getBoundingClientRect().width / VT.SIZE;
+const vCellAt = (e) => { const r = $('vboard').getBoundingClientRect(), cs = r.width / VT.SIZE; const c = Math.floor((e.clientX - r.left) / cs), rr = Math.floor((e.clientY - r.top) / cs); return rr >= 0 && rr < VT.SIZE && c >= 0 && c < VT.SIZE ? [rr, c] : null; };
 function vDown(e) { unlock(); if (!VS || VS.busy) return; const at = vCellAt(e); if (!at) return; VS.down = { at, x: e.clientX, y: e.clientY }; }
 function vUp(e) {
   if (!VS || VS.busy || !VS.down) return;
   const d = VS.down; VS.down = null;
   if (VS.lf) { VS.lf = false; $('vlf').classList.remove('on'); return vLift(d.at); }
   const dx = e.clientX - d.x, dy = e.clientY - d.y;
-  if (Math.hypot(dx, dy) > VS.cell * 0.35) { const to = Math.abs(dx) > Math.abs(dy) ? [d.at[0], d.at[1] + Math.sign(dx)] : [d.at[0] + Math.sign(dy), d.at[1]]; return vTry(d.at, to); }
+  if (Math.hypot(dx, dy) > vShown() * 0.35) { const to = Math.abs(dx) > Math.abs(dy) ? [d.at[0], d.at[1] + Math.sign(dx)] : [d.at[0] + Math.sign(dy), d.at[1]]; return vTry(d.at, to); }
   // Tap one piece, then a neighbor.
   if (VS.sel && Math.abs(VS.sel[0] - d.at[0]) + Math.abs(VS.sel[1] - d.at[1]) === 1) { const a = VS.sel; vSelect(null); return vTry(a, d.at); }
   vSelect(VS.sel && VS.sel[0] === d.at[0] && VS.sel[1] === d.at[1] ? null : d.at);
