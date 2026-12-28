@@ -213,6 +213,50 @@ export function check(d) {
 // camp starts fresh; Crowns, wins and settings carry over.
 const MIGRATE = { 1: (d) => ({ ...d, camp: blankCamp() }) };
 
+// ---------- the packed export (Eric, 28 Dec): smaller, and not easy to read or edit by hand ----------
+// "WOAK1." + the save's JSON, deflated and written in URL-safe base64, + "." + a keyed checksum. A browser
+// without CompressionStream writes "WOAK0." with the JSON in base64, unpacked. An edited text fails the checksum
+// and is refused. The key lives in the game's own code, so this stops casual editing, not a determined player.
+// Every older form (the plain JSON file, a saveVersion 1 file) still imports.
+const PACK = 'WOAK', SALT = 'oak-and-ember:wellon:company';
+function sum(str) { // cyrb53, a fast 53-bit hash, keyed with SALT
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57; const t = SALT + str;
+  for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+}
+const b64u = (bytes) => { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+const unb64u = (t) => { const s = atob(t.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((t.length + 3) % 4)); const out = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i); return out; };
+async function through(bytes, stream) { const r = new Response(new Blob([bytes]).stream().pipeThrough(stream)); return new Uint8Array(await r.arrayBuffer()); }
+const canPack = () => typeof CompressionStream === 'function' && typeof DecompressionStream === 'function';
+export async function packText(data, version = '') {
+  const json = JSON.stringify({ game: GAME, saveVersion: SAVE_VERSION, gameVersion: version, savedAt: new Date().toISOString(), data });
+  const raw = new TextEncoder().encode(json);
+  let body, form = '1';
+  try { if (!canPack()) throw 0; body = b64u(await through(raw, new CompressionStream('deflate-raw'))); } catch { body = b64u(raw); form = '0'; }
+  const head = `${PACK}${form}.${body}`;
+  return `${head}.${sum(head)}`;
+}
+// The JSON inside a packed text, or an error.
+export async function unpackText(text) {
+  const t = String(text || '').replace(/\s+/g, '');
+  const m = /^WOAK([01])\.([A-Za-z0-9_-]+)\.([0-9a-z]+)$/.exec(t);
+  if (!m) return { ok: false, error: 'That progress text is incomplete. Copy all of it and try again.' };
+  if (sum(`${PACK}${m[1]}.${m[2]}`) !== m[3]) return { ok: false, error: 'That progress text has been changed, so the game can\u2019t load it.' };
+  try {
+    let bytes = unb64u(m[2]);
+    if (m[1] === '1') { if (!canPack()) return { ok: false, error: 'This browser can\u2019t open packed progress. Update it and try again.' }; bytes = await through(bytes, new DecompressionStream('deflate-raw')); }
+    return { ok: true, json: new TextDecoder().decode(bytes) };
+  } catch { return { ok: false, error: 'That progress text is damaged or incomplete.' }; }
+}
+// Any form a player may bring: a packed text, or an older plain file.
+export async function importAny(text) {
+  const t = String(text || '').trim();
+  if (/^WOAK/.test(t)) { const u = await unpackText(t); return u.ok ? importText(u.json) : u; }
+  return importText(t);
+}
+
 export function importText(text) {
   if (typeof text !== 'string' || text.length > 2_000_000) return { ok: false, error: 'That file is too large to be a saved game.' };
   let f;

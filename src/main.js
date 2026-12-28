@@ -2335,7 +2335,7 @@ function settings(back) {
     <div class="h2">Move your progress to another device</div>
     <p class="note">Export saves a file with your progress. On the other device, open the game and import that file.</p>
     <div class="row">${btn('export', 'Export progress', 'ghost')}${btn('import', 'Import progress', 'ghost')}</div>
-    <input type="file" id="file" accept=".json,application/json" hidden>
+    <input type="file" id="file" accept=".txt,.json,text/plain,application/json" hidden>
     <details class="astext"><summary>Use text instead of a file</summary>
       <textarea id="savetext" rows="3" spellcheck="false" placeholder="Paste progress text here"></textarea>
       <div class="row">${btn('copytext', 'Copy my progress', 'ghost')}${btn('loadtext', 'Load pasted text', 'ghost')}</div>
@@ -2354,14 +2354,16 @@ function settings(back) {
   $('spt').addEventListener('change', (e) => { st.spot = e.target.checked; Save.save(S); });
   on('export', exportSave);
   on('install', async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice.catch(() => {}); installEvt = null; settings(back); });
+  // The packed text is made as Settings opens, so Copy and Export can hand it over at once (iPhone wants that).
+  packed = null; Save.packText(S, Bt.VERSION).then((t) => { packed = t; }).catch(() => {});
   on('copytext', async () => {
-    const text = Save.exportText(S, Bt.VERSION);
+    const text = packed || await Save.packText(S, Bt.VERSION);
     $('savetext').value = text;
     try { await navigator.clipboard.writeText(text); $('iomsg').textContent = 'Copied. Paste it into the game on the other device.'; }
     catch { $('savetext').select(); $('iomsg').textContent = 'Select the text above and copy it.'; }
   });
-  on('loadtext', () => {
-    const r = Save.importText($('savetext').value.trim());
+  on('loadtext', async () => {
+    const r = await Save.importAny($('savetext').value.trim());
     if (!r.ok) { $('iomsg').textContent = r.error; return; }
     confirmImport(r, () => settings(back));
   });
@@ -2369,7 +2371,7 @@ function settings(back) {
   $('file').addEventListener('change', async (e) => {
     const f = e.target.files && e.target.files[0];
     if (!f) return;
-    const r = Save.importText(await f.text());
+    const r = await Save.importAny(await f.text());
     if (!r.ok) { $('iomsg').textContent = r.error; return; }
     confirmImport(r, () => settings(back));
   });
@@ -2430,16 +2432,17 @@ function testTools(back) {
   on('t_off', () => { setTest(false); sfx.pick(); back(); });
 }
 
+let packed = null; // the current progress, packed, made when Settings opens
 async function exportSave() {
-  const text = Save.exportText(S, Bt.VERSION);
-  const name = 'company-of-the-oak-save.json';
-  const file = typeof File === 'function' ? new File([text], name, { type: 'application/json' }) : null;
+  const text = packed || await Save.packText(S, Bt.VERSION);
+  const name = 'company-of-the-oak-save.txt';
+  const file = typeof File === 'function' ? new File([text], name, { type: 'text/plain' }) : null;
   if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
     try { await navigator.share({ files: [file], title: 'The Company of the Oak progress' }); $('iomsg').textContent = 'Progress exported.'; return; }
     catch (e) { if (e && e.name === 'AbortError') return; }
   }
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
   a.download = name; document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   $('iomsg').textContent = 'Progress exported as ' + name + '.';
