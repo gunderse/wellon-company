@@ -1272,15 +1272,17 @@ on('pickcancel', cancelPick);
 
 // ---------- screens ----------
 const overlay = $('overlay');
+// Leaving the vault heist's screens, its great iron door swings shut behind the company.
+function leftVault(cls) { if (!overlay.hidden && overlay.querySelector('.dlg.vaultdlg') && !/vaultdlg/.test(cls)) sfx.vaultShut(); }
 function dialog(html, cls = '') {
-  closeAbilities();
+  closeAbilities(); leftVault(cls);
   overlay.innerHTML = `<div class="dlg ${cls}">${html}</div>`;
   overlay.hidden = false;
   // The camp's fire and the vault's dark play softly under the music while their screens are up.
   ambience(/\bcamp\b/.test(cls) ? 'world/camp' : /vaultdlg/.test(cls) ? 'world/vault' : null);
   return overlay.firstElementChild;
 }
-function closeDialog() { overlay.hidden = true; overlay.innerHTML = ''; ambience(null); }
+function closeDialog() { leftVault(''); overlay.hidden = true; overlay.innerHTML = ''; ambience(null); }
 function btn(id, text, cls = 'primary') { return `<button id="${id}" class="${cls}">${text}</button>`; }
 function on(id, fn) { const el = $(id); if (el) el.addEventListener('click', () => { unlock(); fn(); }); }
 
@@ -1321,7 +1323,7 @@ function title() {
   on('road', () => { sfx.pick(); intro(C.roadBattle(camp())); });
   on('trial', () => { sfx.pick(); intro(C.trialFor(camp())); });
   on('vault', () => { sfx.pick(); vaultIntro(title); });
-  on('bestiary', () => { sfx.pick(); bestiary(title); });
+  on('bestiary', () => { sfx.bookOpen(); bestiary(title); });
   on('howto', () => howto(title));
   on('settings', () => settings(title));
 }

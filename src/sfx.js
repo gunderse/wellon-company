@@ -91,7 +91,9 @@ const SAMPLES = ['ui/tap', 'ui/denied', 'ui/success', 'ui/tab', 'ui/page-turn', 
   'build/anvil', 'build/forge',
   'foes/auger', 'foes/auger-cry', 'foes/golem-step', 'foes/golem-break', 'foes/hound', 'foes/ironclad', 'foes/seer', 'foes/giant-step', 'foes/boss', 'foes/boss-down',
   'stings/level-up', 'stings/rare', 'stings/unique', 'stings/secret', 'stings/joins', 'stings/deed', 'stings/quest-done',
-  'world/camp', 'world/vault'];
+  'world/camp', 'world/vault',
+  // Eric's village set (27 Dec): the vault's great iron door, and leather for Ouldeon's bestiary
+  'doors/iron-vault-open', 'doors/iron-vault-close', 'books/leather-open', 'books/leather-close'];
 export const SFX_FILES = SAMPLES.map((n) => `sfx/${n}.mp3`);
 const bufs = new Map(); let loading = false;
 function loadAll() {
@@ -179,7 +181,10 @@ export const sfx = {
   lift() { snd('vault/light-fingers') || synth.spark(); },
   keyFound() { snd('vault/key-found') || synth.extra(); },
   timeLow() { snd('vault/time-low', { vol: 0.8 }); },
-  unlockVault() { snd('keys/key-turn') || synth.coin(); },
+  unlockVault() { snd('keys/key-turn') || synth.coin(); snd('doors/iron-vault-open', { vol: 0.75, at: 0.55 }); },
+  vaultShut() { snd('doors/iron-vault-close', { vol: 0.6 }); },
+  bookOpen() { snd('books/leather-open', { vol: 0.8 }) || synth.pick(); },
+  bookClose() { snd('books/leather-close', { vol: 0.7 }); },
   chest() { snd('keys/chest-open') || synth.coin(); },
   tick() { snd('ui/tick', { vol: 0.5, gap: 0.04 }); },
 };
