@@ -153,6 +153,8 @@ function gemIcon(t) { return `art/gem-${Bd.KINDS[t]}.webp`; }
 let S = Save.load();
 let foxGiftNote = C.foxGift(S.camp) > 0; // a save where The Fox joined before the keys were his gift
 if (foxGiftNote) Save.save(S);
+// The fuller copy wins: IndexedDB may hold one the shared localStorage couldn't keep (28 Dec).
+Save.deeper(S).then((d) => { if (!d || B) return; S = d; Save.save(S); setFx(S.settings.fx); setMusicOn(S.settings.music); setVoiceOn(S.settings.voice); if (document.body.dataset.screen === 'title') title(); }).catch(() => {});
 setFx(S.settings.fx); setMusicOn(S.settings.music); setVoiceOn(S.settings.voice);
 let B = null; // the battle
 let busy = false, selected = null, hintAt = 0, hintMove = null, battleNo = 0, picking = null;

@@ -86,18 +86,84 @@ export function save(data, store = globalThis.localStorage) {
       if (o) roll(store, old);
     }
     const text = JSON.stringify({ ...data, v: VERSION });
+    if (store === globalThis.localStorage && globalThis.indexedDB) mirror(text); else idbOk = false;
     store.setItem(KEY, text);
     // Read it back: a browser that is full, or that throws saves away, is told to the player rather than hidden.
-    failed = store.getItem(KEY) !== text;
+    lsFailed = store.getItem(KEY) !== text;
   } catch {
     // Full: let go of the spare copies and try once more before giving up.
-    try { store.removeItem(ROLL); store.removeItem(LOST); store.setItem(KEY, JSON.stringify({ ...data, v: VERSION })); failed = false; } catch { failed = true; }
+    try { store.removeItem(ROLL); store.removeItem(LOST); store.setItem(KEY, JSON.stringify({ ...data, v: VERSION })); lsFailed = false; } catch { lsFailed = true; }
   }
 }
-let failed = false; // this browser would not keep the last save
-export const saveFailed = () => failed;
+let lsFailed = false, idbOk = null; // the last save into localStorage failed; whether the last IndexedDB copy got through
+// Only when no copy got through at all is the player told (a copy still on its way to IndexedDB counts as kept).
+export const saveFailed = () => lsFailed && idbOk === false;
+
+// ---------- a second copy in IndexedDB (28 Dec) ----------
+// Every Wellon game on gunderse.github.io shares one localStorage, a few megabytes in Safari. If the other games
+// fill it, a save there fails. So each save is also written to IndexedDB, which has its own, much larger room, and
+// on opening the game the fuller of the two copies wins. IndexedDB keeps the newest copy and the one before it.
+const IDB = 'coo-saves', IDB_STORE = 'saves';
+let dbp = null;
+function db() {
+  if (dbp) return dbp;
+  dbp = new Promise((ok) => {
+    try {
+      const req = globalThis.indexedDB && globalThis.indexedDB.open(IDB, 1);
+      if (!req) return ok(null);
+      req.onupgradeneeded = () => { try { req.result.createObjectStore(IDB_STORE); } catch { /* already there */ } };
+      req.onsuccess = () => ok(req.result); req.onerror = () => ok(null); req.onblocked = () => ok(null);
+    } catch { ok(null); }
+  });
+  return dbp;
+}
+let lastMirror = null, mirroring = false, pending = null;
+function mirror(text) {
+  pending = text; if (mirroring) return; mirroring = true;
+  const run = async () => {
+    while (pending) {
+      const t = pending; pending = null;
+      const d = await db();
+      if (!d) { idbOk = false; break; }
+      idbOk = await new Promise((ok) => {
+        try {
+          const tx = d.transaction(IDB_STORE, 'readwrite'), st = tx.objectStore(IDB_STORE);
+          if (lastMirror && lastMirror !== t) st.put(lastMirror, 'spare');
+          st.put(t, 'save'); tx.oncomplete = () => ok(true); tx.onerror = () => ok(false); tx.onabort = () => ok(false);
+        } catch { ok(false); }
+      });
+      if (idbOk) lastMirror = t;
+    }
+    mirroring = false;
+  };
+  run();
+}
+// The copies in IndexedDB, mended, fullest first; [] when there are none or IndexedDB is off.
+export async function deepCopies() {
+  const d = await db(); if (!d) return [];
+  const raws = await new Promise((ok) => {
+    try { const st = d.transaction(IDB_STORE, 'readonly').objectStore(IDB_STORE), out = []; const a = st.get('save'), b = st.get('spare');
+      a.onsuccess = () => { out[0] = a.result; }; b.onsuccess = () => { out[1] = b.result; }; st.transaction.oncomplete = () => ok(out); st.transaction.onerror = () => ok([]); } catch { ok([]); }
+  });
+  const out = [];
+  for (const raw of raws) { if (typeof raw !== 'string') continue; try { const d2 = JSON.parse(raw); const r = repair(d2); if (r) out.push({ data: r, v: d2.v }); } catch { /* unreadable */ } }
+  if (raws[0] && !lastMirror) lastMirror = raws[0];
+  return out.sort((x, y) => progress(y.data) - progress(x.data));
+}
+// After opening: if IndexedDB holds a fuller copy than the one loaded, it takes over (the loaded one is kept aside).
+export async function deeper(current) {
+  if (savedBy) return null;
+  const c = (await deepCopies())[0];
+  if (!c || progress(c.data) <= progress(current) || newer(c.v, VERSION)) return null;
+  recovered = { from: 'indexeddb', won: Object.keys(c.data.camp.won).length, had: Object.keys(current.camp.won).length };
+  keepAside(current);
+  return c.data;
+}
 // After the test tools put a save back, the copies made while testing are let go, so loading doesn't bring them back.
-export function forgetCopies(store = globalThis.localStorage) { try { store.removeItem(BACKUP); store.removeItem(ROLL); } catch { /* nothing to drop */ } }
+export function forgetCopies(store = globalThis.localStorage) {
+  try { store.removeItem(BACKUP); store.removeItem(ROLL); } catch { /* nothing to drop */ }
+  lastMirror = null; db().then((d) => { try { d && d.transaction(IDB_STORE, 'readwrite').objectStore(IDB_STORE).delete('spare'); } catch { /* none */ } });
+}
 // One copy a day of the save as it stood, the last three days played.
 function roll(store, raw) {
   const day = new Date().toISOString().slice(0, 10);
