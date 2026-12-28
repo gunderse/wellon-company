@@ -85,9 +85,17 @@ export function save(data, store = globalThis.localStorage) {
       if (o && progress(o) > progress(data)) set(store, BACKUP, old);
       if (o) roll(store, old);
     }
-    store.setItem(KEY, JSON.stringify({ ...data, v: VERSION }));
-  } catch { /* private mode or full: play on */ }
+    const text = JSON.stringify({ ...data, v: VERSION });
+    store.setItem(KEY, text);
+    // Read it back: a browser that is full, or that throws saves away, is told to the player rather than hidden.
+    failed = store.getItem(KEY) !== text;
+  } catch {
+    // Full: let go of the spare copies and try once more before giving up.
+    try { store.removeItem(ROLL); store.removeItem(LOST); store.setItem(KEY, JSON.stringify({ ...data, v: VERSION })); failed = false; } catch { failed = true; }
+  }
 }
+let failed = false; // this browser would not keep the last save
+export const saveFailed = () => failed;
 // After the test tools put a save back, the copies made while testing are let go, so loading doesn't bring them back.
 export function forgetCopies(store = globalThis.localStorage) { try { store.removeItem(BACKUP); store.removeItem(ROLL); } catch { /* nothing to drop */ } }
 // One copy a day of the save as it stood, the last three days played.

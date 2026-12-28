@@ -1298,6 +1298,8 @@ function title() {
   document.body.dataset.screen = 'title';
   music(CALM);
   if (foxGiftNote) { foxGiftNote = false; return keyTold('gift', title); }
+  // A browser that won't keep saves (full, or blocking storage): say so once, with the way to keep a copy.
+  if (Save.saveFailed() && !title.toldFail) { title.toldFail = true; dialog(`<div class="h">This browser isn\u2019t keeping your progress</div><p class="note">The game tried to save and the browser said no, so your progress may be gone next time. Export it now to keep a copy, and import it if the game ever starts over.</p><div class="row pinned">${btn('fexp', 'Export progress', 'primary gold')}${btn('fok', 'Not now', 'ghost')}</div>`, 'intro'); on('fexp', () => { sfx.pick(); settings(title); }); on('fok', () => { sfx.pick(); title(); }); return; }
   // A save brought back on loading: say so once, so the player knows their tale is safe.
   { const r = Save.recoveredFrom(); if (r && !title.toldBack) { title.toldBack = true; dialog(`<div class="h">Your progress is back</div><p class="note">This device had kept a copy of your company with ${r.won} battle${r.won === 1 ? '' : 's'} won, more than the save that opened, so the game has brought it back.</p><div class="row pinned">${btn('rback', 'Carry on', 'primary gold')}</div>`, 'intro'); on('rback', () => { sfx.pick(); title(); }); return; } }
   const lv = S.settings.level;
