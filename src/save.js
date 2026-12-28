@@ -4,7 +4,8 @@ import { blankCamp, checkCamp } from './campaign.js';
 import { VERSION } from './battle.js';
 export const GAME = 'company-of-the-oak';
 export const SAVE_VERSION = 2;
-const KEY = 'coo-save', BACKUP = 'coo-save-backup';
+const KEY = 'coo-save', BACKUP = 'coo-save-backup', PRETEST = 'coo-save-pretest', ROLL = 'coo-save-roll', LOST = 'coo-save-unreadable';
+const ROLL_KEEP = 3; // one copy a day, the last three days the game was played
 
 // Saves must come through updates (Eric, 25 Dec). Every save says which version wrote it. If this copy of
 // the game is older than the one that last saved here (an old copy still in the browser's cache), it plays
@@ -23,25 +24,79 @@ export function blank() {
   return { ladder: 0, best: 0, crowns: 60, wins: 0, losses: 0, camp: blankCamp(), settings: { fx: true, music: true, voice: true, spot: true, speed: 1, level: 'steady' } };
 }
 
+// A save is never lost to the game itself (Eric, 28 Dec: a player came back to a fresh start). Loading reads
+// every copy this device holds: the save, the copy kept aside, the copy kept before the test tools, the daily
+// copies and any save that once could not be read, and repairs what it can rather than starting over. The
+// player never chooses to start over (there is no button for it), so the copy with the most of the tale done
+// is the one they want; if that isn't the main save, it takes its place and the main save is kept aside.
+const get = (store, k) => { try { return store.getItem(k); } catch { return null; } };
+const set = (store, k, v) => { try { store.setItem(k, v); return true; } catch { return false; } };
+function candidates(store) {
+  const out = [];
+  const add = (raw, from) => {
+    if (!raw || typeof raw !== 'string') return;
+    let d; try { d = JSON.parse(raw); } catch { return; }
+    if (d && d.game === GAME && d.data) d = d.data; // an exported file's text, kept whole
+    const r = repair(d); if (r) out.push({ data: r, raw: d, from });
+  };
+  add(get(store, KEY), 'save'); add(get(store, BACKUP), 'backup'); add(get(store, PRETEST), 'pretest');
+  try { for (const x of JSON.parse(get(store, ROLL) || '[]')) add(x && x.raw, 'daily'); } catch { /* none */ }
+  try { for (const x of JSON.parse(get(store, LOST) || '[]')) add(x && x.raw, 'unreadable'); } catch { /* none */ }
+  return out;
+}
+// check(), but a save with a bad number is mended, not thrown away.
+function repair(d) {
+  if (!d || typeof d !== 'object') return null;
+  const r = check(d); if (r.ok) return r.data;
+  const fixed = check({ ...d, crowns: Number.isFinite(+d.crowns) && +d.crowns >= 0 ? Math.min(1e9, +d.crowns) : 0 });
+  return fixed.ok ? fixed.data : null;
+}
+let recovered = null; // what loading brought back, for the title screen to say
+export const recoveredFrom = () => recovered;
 export function load(store = globalThis.localStorage) {
-  try {
-    const raw = store && store.getItem(KEY);
-    if (!raw) return blank();
-    const d = JSON.parse(raw);
-    if (d && newer(d.v, VERSION)) savedBy = d.v;
-    const r = check(d);
-    if (r.ok) return r.data;
-    const b = backup(store);
-    return b || blank();
-  } catch { return backup(store) || blank(); }
+  savedBy = null; recovered = null;
+  if (!store) return blank();
+  const raw = get(store, KEY);
+  let main = null;
+  if (raw) { try { const d = JSON.parse(raw); if (d && newer(d.v, VERSION)) savedBy = d.v; main = repair(d); } catch { /* unreadable: kept below */ } }
+  if (raw && !main) keepUnreadable(store, raw);
+  const all = candidates(store);
+  let best = main, bestP = main ? progress(main) : -1;
+  for (const c of all) if (c.from !== 'save' && progress(c.data) > bestP) { best = c.data; bestP = progress(c.data); recovered = { from: c.from, won: Object.keys(c.data.camp.won).length, had: main ? Object.keys(main.camp.won).length : 0 }; }
+  if (recovered && !savedBy) {
+    if (main) set(store, BACKUP, JSON.stringify({ ...main, v: VERSION }));
+    set(store, KEY, JSON.stringify({ ...best, v: VERSION }));
+  }
+  return best || blank();
+}
+// A save the game can't read is never written over: it goes into a list of its own, to be mended later.
+function keepUnreadable(store, raw) {
+  let list = []; try { list = JSON.parse(get(store, LOST) || '[]'); } catch { list = []; }
+  if (!Array.isArray(list)) list = [];
+  if (list.some((x) => x && x.raw === raw)) return;
+  list.push({ at: new Date().toISOString(), raw }); set(store, LOST, JSON.stringify(list.slice(-3)));
 }
 export function save(data, store = globalThis.localStorage) {
   if (savedBy || !store) return;
   try {
-    const old = store.getItem(KEY);
-    if (old) { try { const o = JSON.parse(old); if (progress(o) > progress(data)) store.setItem(BACKUP, old); } catch { store.setItem(BACKUP, old); } }
+    const old = get(store, KEY);
+    if (old) {
+      let o = null; try { o = JSON.parse(old); } catch { keepUnreadable(store, old); }
+      if (o && progress(o) > progress(data)) set(store, BACKUP, old);
+      if (o) roll(store, old);
+    }
     store.setItem(KEY, JSON.stringify({ ...data, v: VERSION }));
   } catch { /* private mode or full: play on */ }
+}
+// After the test tools put a save back, the copies made while testing are let go, so loading doesn't bring them back.
+export function forgetCopies(store = globalThis.localStorage) { try { store.removeItem(BACKUP); store.removeItem(ROLL); } catch { /* nothing to drop */ } }
+// One copy a day of the save as it stood, the last three days played.
+function roll(store, raw) {
+  const day = new Date().toISOString().slice(0, 10);
+  let list = []; try { list = JSON.parse(get(store, ROLL) || '[]'); } catch { list = []; }
+  if (!Array.isArray(list)) list = [];
+  if (list.length && list[list.length - 1].day === day) return;
+  list.push({ day, raw }); set(store, ROLL, JSON.stringify(list.slice(-ROLL_KEEP)));
 }
 // The save kept aside before progress went down, if any.
 export function backup(store = globalThis.localStorage) {

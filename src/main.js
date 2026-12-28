@@ -1298,6 +1298,8 @@ function title() {
   document.body.dataset.screen = 'title';
   music(CALM);
   if (foxGiftNote) { foxGiftNote = false; return keyTold('gift', title); }
+  // A save brought back on loading: say so once, so the player knows their tale is safe.
+  { const r = Save.recoveredFrom(); if (r && !title.toldBack) { title.toldBack = true; dialog(`<div class="h">Your progress is back</div><p class="note">This device had kept a copy of your company with ${r.won} battle${r.won === 1 ? '' : 's'} won, more than the save that opened, so the game has brought it back.</p><div class="row pinned">${btn('rback', 'Carry on', 'primary gold')}</div>`, 'intro'); on('rback', () => { sfx.pick(); title(); }); return; } }
   const lv = S.settings.level;
   const ch = C.currentChapter(camp()), CHN = C.CHAPTERS.indexOf(ch) + 1;
   const won = ch.battles.filter((b) => camp().won[b.id]).length;
@@ -2420,7 +2422,7 @@ function testTools(back) {
   on('t_mana', () => { for (const h of B.heroes) if (Bt.alive(h)) h.mana = Bt.MANA_MAX; paused = false; pauseMusic(false); closeDialog(); refresh(); });
   on('t_win', () => { pretest(); for (const f of B.foes) { f.life = 0; } if (B.goal) for (const k of Object.keys(B.goal.need)) B.goal.got[k] = B.goal.need[k]; if (B.heist) B.heist.got = B.heist.locks; B.over = 'won'; paused = false; pauseMusic(false); closeDialog(); finish(); });
   on('t_lose', () => { for (const h of B.heroes) h.life = 0; B.over = 'lost'; paused = false; pauseMusic(false); closeDialog(); finish(); });
-  on('t_back', () => { try { const r = Save.importText(localStorage.getItem(PRETEST_KEY) || ''); if (r && r.ok) { S = r.data; Save.save(S); localStorage.removeItem(PRETEST_KEY); } } catch { /* bad copy */ } sfx.pick(); B = null; title(); });
+  on('t_back', () => { try { const r = Save.importText(localStorage.getItem(PRETEST_KEY) || ''); if (r && r.ok) { S = r.data; Save.save(S); Save.forgetCopies(); localStorage.removeItem(PRETEST_KEY); } } catch { /* bad copy */ } sfx.pick(); B = null; title(); });
   on('t_off', () => { setTest(false); sfx.pick(); back(); });
 }
 
