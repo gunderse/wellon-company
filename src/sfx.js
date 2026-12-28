@@ -93,7 +93,9 @@ const SAMPLES = ['ui/tap', 'ui/denied', 'ui/success', 'ui/tab', 'ui/page-turn', 
   'stings/level-up', 'stings/rare', 'stings/unique', 'stings/secret', 'stings/joins', 'stings/deed', 'stings/quest-done',
   'world/camp', 'world/vault',
   // Eric's village set (27 Dec): the vault's great iron door, and leather for Ouldeon's bestiary
-  'doors/iron-vault-open', 'doors/iron-vault-close', 'books/leather-open', 'books/leather-close'];
+  'doors/iron-vault-open', 'doors/iron-vault-close', 'books/leather-open', 'books/leather-close',
+  // Eric's batch 9 (27 Dec): short, dry gem matches and a short coin, so fast chains don't blur together
+  'gems/match-short-1', 'gems/match-short-2', 'gems/match-short-3', 'gems/match-short-4', 'gems/match-short-5', 'coins/coin-short'];
 export const SFX_FILES = SAMPLES.map((n) => `sfx/${n}.mp3`);
 const bufs = new Map(); let loading = false;
 function loadAll() {
@@ -144,14 +146,18 @@ export const sfx = {
   swap() { snd('gems/swap') || synth.swap(); },
   swapBack() { snd('gems/swap-back') || synth.nope(); },
   nope() { snd('ui/denied', { vol: 0.8 }) || synth.nope(); },
-  match(chain = 1, kind = 0) { snd(`gems/match-${Math.max(1, Math.min(5, chain))}`, { rate: [1, 1.03, 1.06, 1.09, 0.97, 1, 1.12][kind] || 1, vol: 0.9 }) || synth.match(chain, kind); },
+  // The first match of a move rings out in full; every cascade after it is short and dry, one step higher each time
+  match(chain = 1, kind = 0) {
+    const n = Math.max(1, Math.min(5, chain)), rate = [1, 1.03, 1.06, 1.09, 0.97, 1, 1.12][kind] || 1;
+    (chain > 1 && snd(`gems/match-short-${n}`, { rate, vol: 0.9 })) || snd(`gems/match-${n}`, { rate, vol: 0.9 }) || synth.match(chain, kind);
+  },
   land() { snd('gems/land', { vol: 0.6, gap: 0.08 }) || synth.land(); },
   fly() { snd('gems/fly', { vol: 0.5, gap: 0.15 }); },
   hit(heavy = false) { snd(heavy ? 'combat/hit-heavy' : 'combat/hit') || synth.hit(heavy); },
   hurt(heavy = false) { snd(heavy ? 'combat/hit-heavy' : 'combat/hurt') || synth.hit(heavy); },
   spark() { snd('gems/spark') || synth.spark(); },
   blast() { snd('gems/spark-burst') || synth.blast(); },
-  coin() { snd('coins/coin', { gap: 0.06 }) || synth.coin(); },
+  coin() { snd('coins/coin-short', { gap: 0.06 }) || snd('coins/coin', { gap: 0.06 }) || synth.coin(); },
   coins() { snd('coins/coins') || synth.coin(); },
   extra() { snd('gems/extra-turn') || synth.extra(); },
   ember() { snd('magic/ember') || synth.ember(); },
